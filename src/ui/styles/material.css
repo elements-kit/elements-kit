@@ -6,9 +6,9 @@
 }
 :is(.dark, .dark-theme) {
   --color-material-solid: var(--neutral-2);
-  /* 70%: stacked layers still show the content; light text stays readable over bright content */
-  --color-material-translucent: color-mix(in srgb, var(--neutral-3) 70%, transparent);
-  --backdrop-filter-material-translucent: blur(50px) saturate(1.4);
+  /* 55%: stacked layers still show the content, its colour through the blur */
+  --color-material-translucent: color-mix(in srgb, var(--neutral-4) 55%, transparent);
+  --backdrop-filter-material-translucent: blur(50px);
 }
 
 :where([data-material-background="solid"]) {
