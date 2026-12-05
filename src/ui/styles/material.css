@@ -1,11 +1,14 @@
 :where(:root) {
   --color-material-solid: white;
-  --color-material-translucent: rgba(255, 255, 255, 0.7);
+  --color-material-translucent: rgb(255 255 255 / 0.7);
+  /* saturate keeps the content's colour under the blur */
+  --backdrop-filter-material-translucent: blur(40px) saturate(1.4);
 }
 :is(.dark, .dark-theme) {
   --color-material-solid: var(--neutral-2);
-  /* mostly opaque (like light's 70% white): light text stays readable over bright content */
-  --color-material-translucent: color-mix(in srgb, var(--neutral-3) 85%, transparent);
+  /* 70%: stacked layers still show the content; light text stays readable over bright content */
+  --color-material-translucent: color-mix(in srgb, var(--neutral-3) 70%, transparent);
+  --backdrop-filter-material-translucent: blur(50px) saturate(1.4);
 }
 
 :where([data-material-background="solid"]) {
@@ -14,5 +17,5 @@
 }
 :where([data-material-background="translucent"]) {
   --color-material: var(--color-material-translucent);
-  --backdrop-filter-material: blur(64px);
+  --backdrop-filter-material: var(--backdrop-filter-material-translucent);
 }
