@@ -12,6 +12,17 @@
  * `place(overlay, area)`. There is no CSS constraint clamp.
  */
 
+/* An overlay's authored size is its own: not inherited, else a menu inside a
+ * sized sheet takes the sheet's size. */
+@property --overlay-w {
+  syntax: "*";
+  inherits: false;
+}
+@property --overlay-h {
+  syntax: "*";
+  inherits: false;
+}
+
 .x-overlay {
   --overlay-duration: 300ms;
   --overlay-easing: cubic-bezier(0.32, 0.72, 0, 1);
