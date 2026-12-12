@@ -420,7 +420,8 @@ describe.each(SCALINGS)("x-toolbar geometry: large title, scaling %s", (scaling,
 
 // ── safe areas (a notch / home indicator) ───────────────────────────────────────────────────────
 // env(safe-area-inset-*) is 0 outside a phone; the toolbar reads it through --x-safe-top / --x-safe-bottom,
-// which these tests set to an iPhone's insets.
+// which these tests set to an iPhone's insets. An inset replaces the edge gap (max), not adds to it: both
+// insets here are larger than any gap.
 
 const TOP_INSET = 47;
 const BOTTOM_INSET = 34;
@@ -437,62 +438,64 @@ describe.each([["md", 1], ["xl", 1.1]] as const)("x-toolbar geometry: safe areas
     describe.each(VARIANTS)("%s", (variant) => {
       const inner = region("field", size, variant);
 
-      it("bar first: the bar takes the top inset above its controls; the title sits right under it", () => {
+      it("bar first: the top inset replaces the bar's start gap; the title sits right under it", () => {
         const el = mountPhone(`${bar("header", size, variant, "top", inner)}<h1 class="x-large-title">Inbox</h1>${rows()}`, scaling);
         const b = q(el, "header");
         const p = params(variant, "top");
         const label = `${scaling} size ${size} ${variant} bar first`;
 
         near(box(b).top, box(el).top, `${label}: at the top edge`);
-        near(box(b).height, TOP_INSET + barHeight(size, variant, "top") * k, `${label}: bar height`);
-        near(box(b.firstElementChild!).top, box(el).top + TOP_INSET + p.start * k, `${label}: controls below the inset`);
+        near(box(b).height, TOP_INSET + (barHeight(size, variant, "top") - p.start) * k, `${label}: bar height`);
+        near(box(b.firstElementChild!).top, box(el).top + TOP_INSET, `${label}: controls at the inset`);
         near(scrollPadding(el, "top"), box(b).height, `${label}: scroll padding`);
         near(box(q(el, ".x-large-title")).top, box(b).bottom, `${label}: title right under the bar`);
       });
 
-      it("title first: the title takes the top inset; the bar pins below the inset and paints over it", async () => {
+      it("title first: the title takes the top inset; the bar pins with its controls at the inset and paints over it", async () => {
         const el = mountPhone(`<h1 class="x-large-title">Settings</h1>${bar("header", size, variant, "top", inner)}${rows()}`, scaling);
         const title = q(el, ".x-large-title");
         const b = q(el, "header");
         const label = `${scaling} size ${size} ${variant} title first`;
+        const pin = TOP_INSET - params(variant, "top").start * k;
 
-        near(box(title).height, TOP_INSET + 56 * k, `${label}: title height`);
+        near(box(title).height, TOP_INSET + 40 * k, `${label}: title height`);
         near(box(b).top, box(title).bottom, `${label}: bar right under the title`);
         near(box(b).height, barHeight(size, variant, "top") * k, `${label}: bar has no inset while expanded`);
-        near(scrollPadding(el, "top"), TOP_INSET + box(b).height, `${label}: scroll padding`);
+        near(scrollPadding(el, "top"), pin + box(b).height, `${label}: scroll padding`);
 
-        // collapsed: the title (minus the inset it keeps) has scrolled away
-        const collapse = box(title).height - TOP_INSET;
-        el.scrollTop = collapse + 300;
-        near(box(b).top, box(el).top + TOP_INSET, `${label}: pinned below the inset`);
+        // collapsed: the title has scrolled away
+        el.scrollTop = box(title).height + 300;
+        near(box(b).top, box(el).top + pin, `${label}: pinned with its controls at the inset`);
         if (variant !== "clean") {
           const before = parseFloat(getComputedStyle(b, "::before").top);
-          near(before, -TOP_INSET, `${label}: background reaches over the inset`);
+          near(before, -pin, `${label}: background reaches over the inset`);
         }
       });
 
-      it("bottom: the bar takes the bottom inset below its controls", () => {
+      it("bottom: the bottom inset replaces the bar's end gap", () => {
         const el = mountPhone(`${rows()}${bar("footer", size, variant, "bottom", inner)}`, scaling);
         const b = q(el, "footer");
         const p = params(variant, "bottom");
         const label = `${scaling} size ${size} ${variant} bottom`;
 
         near(box(b).bottom, box(el).bottom, `${label}: at the bottom edge`);
-        near(box(b).height, barHeight(size, variant, "bottom") * k + BOTTOM_INSET, `${label}: bar height`);
-        near(box(b.firstElementChild!).bottom, box(el).bottom - BOTTOM_INSET - p.end * k, `${label}: controls above the inset`);
+        near(box(b).height, (barHeight(size, variant, "bottom") - p.end) * k + BOTTOM_INSET, `${label}: bar height`);
+        near(box(b.firstElementChild!).bottom, box(el).bottom - BOTTOM_INSET, `${label}: controls at the inset`);
         near(scrollPadding(el, "bottom"), box(b).height, `${label}: scroll padding`);
       });
 
-      it.each(POSITIONS)("grouped %s: the group takes the inset once", (position) => {
+      it.each(POSITIONS)("grouped %s: the group's edge gap takes the inset once", (position) => {
         const tag = position === "top" ? "header" : "footer";
         const inner2 = `<div class="x-toolbar">${region("icons", size, variant)}</div><div class="x-toolbar">${inner}</div>`;
         const html = bar(tag, size, variant, position, inner2);
         const el = mountPhone(position === "top" ? html + rows() : rows() + html, scaling);
         const group = q(el, tag);
         const inset = position === "top" ? TOP_INSET : BOTTOM_INSET;
+        const p = params(variant, position);
+        const gap = position === "top" ? p.start : p.end;
         const label = `${scaling} size ${size} ${variant} grouped ${position}`;
 
-        near(box(group).height, inset + barHeight(size, variant, position, 2) * k, `${label}: group height`);
+        near(box(group).height, inset + (barHeight(size, variant, position, 2) - gap) * k, `${label}: group height`);
         near(scrollPadding(el, position), box(group).height, `${label}: scroll padding`);
       });
     });
@@ -501,6 +504,18 @@ describe.each([["md", 1], ["xl", 1.1]] as const)("x-toolbar geometry: safe areas
   it("a title with no bar takes the top inset", () => {
     const el = mountPhone(`<h1 class="x-large-title">Today</h1>${rows()}`, scaling);
 
-    near(box(q(el, ".x-large-title")).height, TOP_INSET + 56 * k + 8 * k, `${scaling}: title height`);
+    near(box(q(el, ".x-large-title")).height, TOP_INSET + 40 * k + 8 * k, `${scaling}: title height`);
+  });
+
+  // a dialog or sheet: its card sits off the screen edges, so its bars and title take no inset
+  it.each(VARIANTS)("%s in a card: no inset", (variant) => {
+    const inner = region("field", 2, variant);
+    const card = `<div class="x-card x-frame" style="block-size: 400px; overflow: auto">${bar("header", 2, variant, "top", inner)}<h1 class="x-large-title">Inbox</h1>${rows()}${bar("footer", 2, variant, "bottom", inner)}</div>`;
+    const el = mountPhone(card, scaling);
+    const label = `${scaling} ${variant} in a card`;
+
+    near(box(q(el, "header")).height, barHeight(2, variant, "top") * k, `${label}: top bar height`);
+    near(box(q(el, "footer")).height, barHeight(2, variant, "bottom") * k, `${label}: bottom bar height`);
+    near(box(q(el, ".x-large-title")).height, 48 * k, `${label}: title height`);
   });
 });

@@ -240,7 +240,7 @@ A bar is as tall as its controls plus fixed insets. Set the bar's `data-size` to
 - **`clean`, `soft`** — controls sit in 4px capsules; 16px above and 8px below at the top, 4px above and 16px below at the bottom.
 - **Large title** — `data-size` changes the type only; the padding stays. The bar beside it collapses over the title's own height, so a smaller title collapses sooner.
 
-Bars add `safe-area-inset-top` or `safe-area-inset-bottom`. Every size scales with `--scaling`. The frame's scroll padding matches the bars, so focused elements and anchors stop below them.
+A bar's edge gap grows to `safe-area-inset-top` or `safe-area-inset-bottom`. The inset replaces the gap rather than adding to it. Inside an `.x-card` there is no inset: a dialog or sheet sits off the screen edges. A card that reaches an edge sets `--x-safe-top` / `--x-safe-bottom` back to `env(safe-area-inset-*)`. Every size scales with `--scaling`. The frame's scroll padding matches the bars, so focused elements and anchors stop below them.
 
 ## Accessibility
 

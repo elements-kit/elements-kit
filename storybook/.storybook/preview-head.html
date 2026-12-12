@@ -2,7 +2,9 @@
 <script>
   document.querySelector('meta[name="viewport"]')?.setAttribute("content", "width=device-width, initial-scale=1, viewport-fit=cover");
 </script>
-<!-- Added to the Home Screen, a story opens as an app: no browser bars, the status bar over the page, real safe areas. -->
+<!-- Added to the Home Screen, a story opens as an app: no browser bars, real safe areas. The status bar is
+     solid (default, not black-translucent): since iOS 26.1 the system blurs whatever draws under a
+     translucent status bar, and a page can't turn that off (WebKit bugs 301994, 317153). -->
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
