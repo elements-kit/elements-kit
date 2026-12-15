@@ -3,7 +3,7 @@
  * for a title over a description. data-wrap on a title or description wraps it.
  * Optional: .x-item-link, .x-item-chevron, and .x-item-hint below a
  * card of items (outside a sized .x-card, give the hint the rows' data-size).
- * data-size="1 | 2 | 3"   row 40 / 48 / 64 (default 2), or from a sized .x-card;
+ * data-size="1 | 2 | 3"   default 2, or from a sized .x-card;
  *                         give the avatar the same data-size
  * data-align="start"      tall rows: avatar on top, trailing on the title line
  * data-interactive        hover and press
@@ -12,44 +12,48 @@
  * aria-current, aria-selected="true"   selected
  */
 
-/* SIZES — size 2 is the fallback everywhere below */
+/* SIZES — one rule for size n (1 | 2 | 3); size 2 is the fallback everywhere below.
+ * title font-size-n, text a step down, both on line-height-(n-1) (line-height-1 at least);
+ * min height space-(n+6);
+ * gap and inline padding space-(n+1), block padding and text → trailing space-n, avatar space-(n+4).
+ * Size 1 stops at --space-2 padding and --font-size-1 text. */
 :where(.x-card, .x-item, .x-item-hint):where([data-size="1"]) {
   --item-spacing: var(--space-2);
+  --item-padding: var(--space-2);
+  --item-min-height: var(--space-7);
   --item-avatar-size: var(--space-5);
-  --item-font-size: var(--font-size-0);
-  --item-line-height: calc(12px * var(--scaling));
+  --item-font-size: var(--font-size-1);
+  --item-line-height: var(--line-height-1);
   --item-letter-spacing: var(--letter-spacing-1);
-  /* titles: one step up */
   --item-title-font-size: var(--font-size-1);
-  --item-title-line-height: var(--line-height-1);
   --item-title-letter-spacing: var(--letter-spacing-1);
   --item-hint-font-size: var(--font-size-0);
   --item-hint-line-height: calc(12px * var(--scaling));
 }
 
 :where(.x-card, .x-item, .x-item-hint):where([data-size="2"]) {
-  --item-spacing: var(--space-2);
+  --item-spacing: var(--space-3);
+  --item-padding: var(--space-2);
+  --item-min-height: var(--space-8);
   --item-avatar-size: var(--space-6);
   --item-font-size: var(--font-size-1);
   --item-line-height: var(--line-height-1);
   --item-letter-spacing: var(--letter-spacing-1);
-  /* titles: one step up */
   --item-title-font-size: var(--font-size-2);
-  --item-title-line-height: var(--line-height-2);
   --item-title-letter-spacing: var(--letter-spacing-2);
   --item-hint-font-size: var(--font-size-0);
   --item-hint-line-height: calc(12px * var(--scaling));
 }
 
 :where(.x-card, .x-item, .x-item-hint):where([data-size="3"]) {
-  --item-spacing: var(--space-3);
+  --item-spacing: var(--space-4);
+  --item-padding: var(--space-3);
+  --item-min-height: var(--space-9);
   --item-avatar-size: var(--space-7);
   --item-font-size: var(--font-size-2);
   --item-line-height: var(--line-height-2);
   --item-letter-spacing: var(--letter-spacing-2);
-  /* titles: one step up */
   --item-title-font-size: var(--font-size-3);
-  --item-title-line-height: var(--line-height-3);
   --item-title-letter-spacing: var(--letter-spacing-3);
   --item-hint-font-size: var(--font-size-1);
   --item-hint-line-height: var(--line-height-1);
@@ -59,12 +63,15 @@
 .x-item {
   display: flex;
   align-items: center;
-  /* avatar → text → trailing; the same value pads the row */
-  gap: var(--item-spacing, var(--space-2));
+  /* avatar → text; the gap also pads both ends; top and bottom are a step tighter */
+  gap: var(--item-spacing, var(--space-3));
   box-sizing: border-box;
   inline-size: 100%;
   min-inline-size: 0;
-  padding: var(--item-spacing, var(--space-2));
+  /* a one-line row is as tall as a row with an avatar: 40 / 48 / 64 */
+  min-block-size: var(--item-min-height, var(--space-8));
+  padding: var(--item-padding, var(--space-2));
+  padding-inline: var(--item-spacing, var(--space-3));
   font-family: var(--default-font-family);
   font-weight: var(--font-weight-regular);
   font-size: var(--item-font-size, var(--font-size-1));
@@ -94,7 +101,7 @@
 /* one step up */
 .x-item-title {
   font-size: var(--item-title-font-size, var(--font-size-2));
-  line-height: var(--item-title-line-height, var(--line-height-2));
+  line-height: var(--item-line-height, var(--line-height-1));
   letter-spacing: var(--item-title-letter-spacing, var(--letter-spacing-2));
 }
 
@@ -126,6 +133,11 @@
   margin-inline-start: auto;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+/* text → trailing: the block padding, a step tighter than the row's gap */
+.x-item-content + .x-item-trailing {
+  margin-inline-start: calc(var(--item-padding, var(--space-2)) - var(--item-spacing, var(--space-3)));
 }
 
 /* one em of the row's text */
@@ -170,7 +182,7 @@
     content: "";
     position: absolute;
     inset-block-end: 0;
-    inset-inline: var(--item-spacing, var(--space-2)) 0;
+    inset-inline: var(--item-spacing, var(--space-3)) 0;
     /* a hairline (one device pixel on 2x screens), centred on the boundary between rows */
     border-block-end: 0.5px solid var(--neutral-a6);
     translate: 0 50%;
@@ -179,7 +191,7 @@
 
   &:has(> .x-avatar)::after {
     inset-inline-start: calc(
-      var(--item-spacing, var(--space-2)) * 2 +
+      var(--item-spacing, var(--space-3)) * 2 +
         var(--item-avatar-size, var(--space-6))
     );
   }

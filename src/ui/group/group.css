@@ -239,6 +239,11 @@
   background-image: none;
 }
 
+/* the capsule is the track: the highlight sits on its padding, no inset of its own */
+.x-group[data-variant="material"] > .x-segmented-control {
+  --seg-inset: 0px;
+}
+
 /* the focus ring moves from the field to the capsule, so it follows the capsule's corners */
 .x-group[data-variant="material"] > .x-text-input {
   outline: none;

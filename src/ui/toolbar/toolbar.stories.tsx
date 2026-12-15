@@ -94,7 +94,7 @@ const Icon = (props: { name: IconName }) => (
 
 /** clean/soft: borderless, the capsule is its box · surface: text, bleeds to the bar's padding */
 /** clean/soft capsules hold size-3 controls (40px buttons, 48px capsules); surface bars size 2 */
-const controlSize = (variant: Variant) => "3";
+const controlSize = (variant: Variant) => "2";
 
 const buttonVariant = (variant: Variant) =>
   floats(variant) ? "borderless" : "text";
@@ -189,7 +189,7 @@ const Title = (props: { text: string }) => (
 );
 
 /** The search field is size 3 in every bar; the bar holding it takes the same data-size. */
-const SEARCH_SIZE = "3";
+const SEARCH_SIZE = "2";
 
 /** Floating: a soft field inside a material group, which is its background. */
 const Search = (props: { placeholder: string; variant: Variant }) => {
@@ -231,7 +231,7 @@ const Segmented = (props: {
       class:unset
       class:x-segmented-control
       data-variant={floating ? "soft" : "surface"}
-      data-size={props.size ?? "3"}
+      data-size={props.size ?? "2"}
       data-separators={props.separators}
       data-accent="neutral"
       role="radiogroup"
@@ -305,10 +305,10 @@ const Controls = (props: { children?: Children }) => (
 const Rows = (props: { items: string[] }) => (
   <ul class:unset role="list">
     {props.items.map((item, i) => (
-      <li class:unset class:x-item data-size="3" data-separator>
+      <li class:unset class:x-item data-size="2" data-separator>
         <span
           class:x-avatar
-          data-size="3"
+          data-size="2"
           data-radius="large"
           aria-hidden="true"
           style={`background:oklch(0.72 0.14 ${(i * 37) % 360})`}
@@ -436,7 +436,7 @@ const meta = {
       description: "large title data-size: 24 · 28 · 35px",
     },
   },
-  args: { variant: "surface", radius: "pill", titleSize: "3" },
+  args: { variant: "surface", radius: "pill", titleSize: "2" },
   // edge to edge, so a story opened on a phone is the screen
   parameters: { layout: "fullscreen" },
 } satisfies Meta<Args>;
@@ -588,13 +588,13 @@ export const Photos: Story = {
         class:x-toolbar
         data-position="bottom"
         data-variant={args.variant}
-        data-size="3"
+        data-size="2"
       >
         <Segmented
           label="Group by"
           options={["Years", "Months", "All"]}
           variant={args.variant}
-          size="3"
+          size="2"
           separators="none"
         />
       </footer>
@@ -624,8 +624,9 @@ export const TabBar: Story = {
         class:x-toolbar
         data-position="bottom"
         data-variant={args.variant}
-        data-size={controlSize(args.variant)}
+        data-size="2"
       >
+        {/* the bar matches its tabs (a size-2 segmented control), so the capsule fills its row */}
         <Tabs variant={args.variant} />
       </footer>
     </Screen>
@@ -731,7 +732,7 @@ export const Today: Story = {
         <h1 data-title="">Today</h1>
         {/* display:flex drops the inline line box, so the row stays one title line tall */}
         <button class:unset aria-label="Profile" style="display:flex">
-          <span class:x-avatar data-size="3" data-variant="soft">
+          <span class:x-avatar data-size="2" data-variant="soft">
             <span class:x-avatar-fallback>AK</span>
           </span>
         </button>

@@ -66,23 +66,24 @@
  ***************************************************************************************************/
 
 .x-switch {
+  /* track is 7/9 of the control height at the same size */
   &:where([data-size="1"]) {
-    --switch-height: var(--space-4);
+    --switch-height: calc(var(--space-5) * 7 / 9);
     --switch-border-radius: max(var(--radius-1), var(--radius-thumb));
   }
   &:where([data-size="2"]) {
-    --switch-height: calc(var(--space-5) * 5 / 6);
+    --switch-height: calc(var(--space-6) * 7 / 9);
     --switch-border-radius: max(var(--radius-2), var(--radius-thumb));
   }
   &:where([data-size="3"]) {
-    --switch-height: var(--space-5);
+    --switch-height: calc(var(--space-7) * 7 / 9);
     --switch-border-radius: max(var(--radius-2), var(--radius-thumb));
   }
 }
 
 /* default size */
 .x-switch:where(:not([data-size])) {
-  --switch-height: calc(var(--space-5) * 5 / 6);
+  --switch-height: calc(var(--space-6) * 7 / 9);
   --switch-border-radius: max(var(--radius-2), var(--radius-thumb));
 }
 

@@ -378,21 +378,21 @@
  *                                                                                                 *
  ***************************************************************************************************/
 
-/* Icon above the label. One unit (1px at size 2) scales the geometry. */
+/* Icon above the label. One unit (the control height / 32) scales the geometry. */
 .x-segmented-control:where([data-layout="stacked"]) {
-  --x-stacked-unit: calc(1px * var(--scaling));
+  --x-stacked-unit: calc(var(--space-6) / 32);
   /* highlight inset from the track, corners concentric */
   --seg-inset: calc(2 * var(--x-stacked-unit));
   --seg-track-radius: calc(
     max(var(--radius-4), var(--radius-pill)) + var(--seg-inset)
   );
-  height: calc(54 * var(--x-stacked-unit) + 2 * var(--seg-inset));
+  height: calc(48 * var(--x-stacked-unit) + 2 * var(--seg-inset));
   /* fits its container; long labels truncate */
   min-width: 0;
 
   & > label {
     flex-direction: column;
-    gap: calc(1 * var(--x-stacked-unit));
+    gap: 0;
     padding-inline: calc(11 * var(--x-stacked-unit));
     /* inset as a border: padding, hover and focus start at the highlight */
     border: var(--seg-inset) solid transparent;
@@ -424,17 +424,19 @@
     white-space: nowrap;
     /* a caption under the icon: --font-size-0 for sizes 1–2, --font-size-1 for size 3 */
     font-size: var(--font-size-0);
-    /* the line scales with the item like the icon, so the caption keeps its place at every size */
-    line-height: calc(16 * var(--x-stacked-unit));
+    /* a tight line on the caption's own font: never shorter than the text at size 1 */
+    line-height: 1.2;
+    /* into the icon box's empty bottom: more room under the baseline than above the glyph */
+    translate: 0 calc(-1.5 * var(--x-stacked-unit));
     letter-spacing: var(--letter-spacing-1);
     font-weight: var(--font-weight-medium);
   }
 
   &:where([data-size="1"]) {
-    --x-stacked-unit: calc(0.75px * var(--scaling));
+    --x-stacked-unit: calc(var(--space-5) / 32);
   }
   &:where([data-size="3"]) {
-    --x-stacked-unit: calc(1.25px * var(--scaling));
+    --x-stacked-unit: calc(var(--space-7) / 32);
 
     /* stylelint-disable-next-line selector-max-type */
     & > label > :where(:not(input, svg)) {

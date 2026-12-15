@@ -14,12 +14,12 @@ import "./toolbar.css";
 // Real Chromium. Every bar is checked against one formula, for every scaling, size, variant and position:
 //
 //   h   = control height of the bar's data-size: 24 | 32 | 40 | 48
-//   cap = capsule padding: 4 floating, 0 surface
+//   cap = capsule padding: floating 4 at the top, 6 at the bottom, 4 around stacked tabs; 0 surface
 //   row = h + 2·cap
 //   bar = start + n·row + (n − 1)·gap + end        (n rows; all × scaling)
 //
 //   surface          start 12, gap 12, end 12
-//   floating top     start 16, gap 16, end 8
+//   floating top     start 8,  gap 16, end 8
 //   floating bottom  start 4,  gap 16, end 16
 
 document.documentElement.dataset.neutral = "gray";
@@ -42,14 +42,23 @@ const floats = (variant: Variant) => variant !== "surface";
 
 function params(variant: Variant, position: Position) {
   if (!floats(variant)) return { start: 12, gap: 12, end: 12, cap: 0 };
-  return position === "top" ? { start: 16, gap: 16, end: 8, cap: 4 } : { start: 4, gap: 16, end: 16, cap: 4 };
+  return position === "top" ? { start: 16, gap: 16, end: 8, cap: 4 } : { start: 4, gap: 16, end: 16, cap: 6 };
 }
+/** a stacked track's capsule (a tab bar) pads 4 */
+const tabParams = (variant: Variant, position: Position) => {
+  const p = params(variant, position);
+  return floats(variant) ? { ...p, cap: 4 } : p;
+};
+
+/** unscaled: a floating bottom bar centers its capsules in a tab capsule's band (h·48/32 + 8); 0 elsewhere */
+const lift = (size: Size, variant: Variant, position: Position, content = CONTROL[size], cap = params(variant, position).cap) =>
+  floats(variant) && position === "bottom" ? Math.max(0, (CONTROL[size] * 1.5 + 8 - (content + 2 * cap)) / 2) : 0;
 
 /** unscaled px */
-const rowHeight = (size: Size, variant: Variant) => CONTROL[size] + 2 * params(variant, "top").cap;
-const barHeight = (size: Size, variant: Variant, position: Position, rows = 1, content = CONTROL[size]) => {
-  const p = params(variant, position);
-  return p.start + rows * (content + 2 * p.cap) + (rows - 1) * p.gap + p.end;
+const rowHeight = (size: Size, variant: Variant, position: Position) =>
+  CONTROL[size] + 2 * params(variant, position).cap;
+const barHeight = (size: Size, variant: Variant, position: Position, rows = 1, content = CONTROL[size], p = params(variant, position)) => {
+  return p.start + rows * (content + 2 * p.cap) + (rows - 1) * p.gap + p.end + lift(size, variant, position, content, p.cap);
 };
 
 // ── DOM ─────────────────────────────────────────────────────────────────────────────────────────
@@ -166,13 +175,16 @@ function painted(region: Element): Edges {
 }
 
 const fills = (kind: Control) => kind === "field" || kind === "segmented";
+/** side padding in px: a floating bottom bar sits a fixed 21px in plus its (scaled) lift; else 16, scaled */
+const side = (size: Size, variant: Variant, position: Position, k: number) =>
+  floats(variant) && position === "bottom" ? 21 + lift(size, variant, position) * k : 16 * k;
 
 /**
  * A row of regions inside `band` (the space between the bar's insets): every control centered on the band;
- * capsules, fields and tracks fill it; the first and last content sit on the 16px side padding
+ * capsules, fields and tracks fill it; the first and last content sit on the side padding (`pad`, unscaled)
  * (a lone child centers instead).
  */
-function expectRow(row: HTMLElement, band: { top: number; bottom: number }, layout: Control[], k: number, label: string, rtl = false) {
+function expectRow(row: HTMLElement, band: { top: number; bottom: number }, layout: Control[], k: number, label: string, rtl = false, pad = 16 * k) {
   const b = box(row);
   const regions = [...row.children];
   expect(regions.length, `${label}: regions`).toBe(layout.length);
@@ -193,37 +205,37 @@ function expectRow(row: HTMLElement, band: { top: number; bottom: number }, layo
     near((p.left + p.right) / 2, (b.left + b.right) / 2, `${label}: lone child centered`, 1);
     return;
   }
-  if (layout[0] !== "title") near(startEdge(painted(regions[0])), 16 * k, `${label}: start on the side padding`);
-  if (layout.at(-1) !== "title") near(endEdge(painted(regions.at(-1)!)), 16 * k, `${label}: end on the side padding`);
+  if (layout[0] !== "title") near(startEdge(painted(regions[0])), pad, `${label}: start on the side padding`);
+  if (layout.at(-1) !== "title") near(endEdge(painted(regions.at(-1)!)), pad, `${label}: end on the side padding`);
 }
 
-/** A material capsule of size-`size` children: h + 8, children 4px in, icon buttons h squares, corners concentric. */
-function expectCapsule(cap: HTMLElement, size: Size, k: number, label: string) {
+/** A material capsule of size-`size` children: h + 2·pad, children pad in, icon buttons h squares, corners concentric. */
+function expectCapsule(cap: HTMLElement, size: Size, k: number, label: string, pad: number) {
   const c = box(cap);
-  near(c.height, (CONTROL[size] + 8) * k, `${label}: capsule height`);
+  near(c.height, (CONTROL[size] + 2 * pad) * k, `${label}: capsule height`);
   const kids = [...cap.children];
-  near(box(kids[0]).left - c.left, 4 * k, `${label}: capsule start inset`);
-  near(c.right - box(kids.at(-1)!).right, 4 * k, `${label}: capsule end inset`);
+  near(box(kids[0]).left - c.left, pad * k, `${label}: capsule start inset`);
+  near(c.right - box(kids.at(-1)!).right, pad * k, `${label}: capsule end inset`);
   for (const kid of kids) {
-    near(box(kid).top - c.top, 4 * k, `${label}: child top inset`);
-    near(c.bottom - box(kid).bottom, 4 * k, `${label}: child bottom inset`);
+    near(box(kid).top - c.top, pad * k, `${label}: child top inset`);
+    near(c.bottom - box(kid).bottom, pad * k, `${label}: child bottom inset`);
     if (kid.matches(".x-button[data-icon]")) {
       near(box(kid).width, CONTROL[size] * k, `${label}: icon button width`);
       near(box(kid).height, CONTROL[size] * k, `${label}: icon button height`);
     }
   }
   const radius = (el: Element) => parseFloat(getComputedStyle(el).borderTopLeftRadius);
-  near(radius(cap), radius(kids[0]) + 4 * k, `${label}: concentric corners`);
+  near(radius(cap), radius(kids[0]) + pad * k, `${label}: concentric corners`);
 }
 
 const scrollPadding = (el: HTMLElement, position: Position) =>
   parseFloat(getComputedStyle(el)[position === "top" ? "scrollPaddingTop" : "scrollPaddingBottom"]);
 
 /** The band between a bar's insets. */
-function band(el: HTMLElement, variant: Variant, position: Position, k: number) {
+function band(el: HTMLElement, size: Size, variant: Variant, position: Position, k: number) {
   const p = params(variant, position);
   const b = box(el);
-  return { top: b.top + p.start * k, bottom: b.bottom - p.end * k };
+  return { top: b.top + p.start * k, bottom: b.bottom - (p.end + lift(size, variant, position)) * k };
 }
 
 // ── single bars ─────────────────────────────────────────────────────────────────────────────────
@@ -257,8 +269,9 @@ describe.each(SCALINGS)("x-toolbar geometry, scaling %s", (scaling, k) => {
           near(scrollPadding(el, position), box(b).height, `${label}: scroll padding`);
           if (position === "bottom") near(box(b).bottom, box(el).bottom, `${label}: at the bottom`);
           else near(box(b).top, box(el).top, `${label}: at the top`);
-          expectRow(b, band(b, variant, position, k), layout, k, label);
-          for (const cap of b.querySelectorAll<HTMLElement>(".x-group")) expectCapsule(cap, size, k, label);
+          expectRow(b, band(b, size, variant, position, k), layout, k, label, false, side(size, variant, position, k));
+          for (const cap of b.querySelectorAll<HTMLElement>(".x-group"))
+            expectCapsule(cap, size, k, label, params(variant, position).cap);
         });
       });
 
@@ -267,7 +280,7 @@ describe.each(SCALINGS)("x-toolbar geometry, scaling %s", (scaling, k) => {
         const el = mount(scaling, bar("header", size, variant, "top", layout.map((kind) => region(kind, size, variant)).join(""), ' dir="rtl"') + rows());
         const b = q(el, "header");
 
-        expectRow(b, band(b, variant, "top", k), layout, k, `${scaling} size ${size} ${variant} rtl`, true);
+        expectRow(b, band(b, size, variant, "top", k), layout, k, `${scaling} size ${size} ${variant} rtl`, true, side(size, variant, "top", k));
       });
     });
   });
@@ -289,7 +302,7 @@ describe("x-toolbar geometry: data-size", () => {
     const b = q(el, "header");
 
     near(box(b).height, barHeight(3, variant, "top"), "bar height");
-    for (const r of b.children) for (const s of shown(r)) near(middle(box(s)), middle(band(b, variant, "top", 1)), "centered", 0.51);
+    for (const r of b.children) for (const s of shown(r)) near(middle(box(s)), middle(band(b, 3, variant, "top", 1)), "centered", 0.51);
   });
 
   it.each(VARIANTS)("%s: top and bottom bars take their own sizes", (variant) => {
@@ -319,7 +332,7 @@ describe.each(SCALINGS)("x-toolbar geometry: grouped, scaling %s", (scaling, k) 
           const el = mount(scaling, position === "top" ? html + rows() : rows() + html);
           const group = q(el, tag);
           const p = params(variant, position);
-          const row = rowHeight(size, variant);
+          const row = rowHeight(size, variant, position);
           const label = `${scaling} size ${size} ${variant} ${position} ${n} rows`;
 
           near(box(group).height, barHeight(size, variant, position, n) * k, `${label}: group height`);
@@ -330,9 +343,9 @@ describe.each(SCALINGS)("x-toolbar geometry: grouped, scaling %s", (scaling, k) 
             const top = box(group).top + (p.start + i * (row + p.gap)) * k;
             near(box(r).top, top, `${label}: row ${i + 1} top`);
             near(box(r).height, row * k, `${label}: row ${i + 1} height`);
-            expectRow(r, box(r), layouts[i], k, `${label}: row ${i + 1}`);
+            expectRow(r, box(r), layouts[i], k, `${label}: row ${i + 1}`, false, side(size, variant, position, k));
           }
-          for (const cap of group.querySelectorAll<HTMLElement>(".x-group")) expectCapsule(cap, size, k, label);
+          for (const cap of group.querySelectorAll<HTMLElement>(".x-group")) expectCapsule(cap, size, k, label, p.cap);
         });
       });
     });
@@ -350,12 +363,14 @@ describe.each(SCALINGS)("x-toolbar geometry: stacked tab bar, scaling %s", (scal
         const html = bar(tag, size, variant, position, floats(variant) ? capsule(track) : track);
         const el = mount(scaling, position === "top" ? html + rows() : rows() + html);
         const b = q(el, tag);
-        // a stacked track is 58 units tall; a unit is h / 32
-        const stacked = (CONTROL[size] * 58) / 32;
+        // a stacked track is 52 units tall, 48 in a capsule (no inset, capsule pads 4); a unit is h / 32
+        const stacked = (CONTROL[size] * (floats(variant) ? 48 : 52)) / 32;
+        const p = tabParams(variant, position);
         const label = `${scaling} size ${size} ${variant} ${position} tab bar`;
 
         near(box(q(b, ".x-segmented-control")).height, stacked * k, `${label}: track height`);
-        near(box(b).height, barHeight(size, variant, position, 1, stacked) * k, `${label}: bar height`);
+        near(box(b).height, barHeight(size, variant, position, 1, stacked, p) * k, `${label}: bar height`);
+        if (floats(variant)) near(box(q(b, ".x-group")).height, (stacked + 2 * p.cap) * k, `${label}: capsule height`);
         near(scrollPadding(el, position), box(b).height, `${label}: scroll padding`);
       });
     });
@@ -425,6 +440,8 @@ describe.each(SCALINGS)("x-toolbar geometry: large title, scaling %s", (scaling,
 
 const TOP_INSET = 47;
 const BOTTOM_INSET = 34;
+// a floating bar (clean, soft) ends above the home indicator's 13px band, inside the inset
+const bottomInset = (variant: Variant) => (floats(variant) ? BOTTOM_INSET - 13 : BOTTOM_INSET);
 
 function mountPhone(html: string, scaling = "md"): HTMLElement {
   const el = mount(scaling, html);
@@ -472,15 +489,15 @@ describe.each([["md", 1], ["xl", 1.1]] as const)("x-toolbar geometry: safe areas
         }
       });
 
-      it("bottom: the bottom inset replaces the bar's end gap", () => {
+      it("bottom: the bottom inset replaces the bar's end gap (a floating bar's, less the indicator band)", () => {
         const el = mountPhone(`${rows()}${bar("footer", size, variant, "bottom", inner)}`, scaling);
         const b = q(el, "footer");
         const p = params(variant, "bottom");
         const label = `${scaling} size ${size} ${variant} bottom`;
 
         near(box(b).bottom, box(el).bottom, `${label}: at the bottom edge`);
-        near(box(b).height, (barHeight(size, variant, "bottom") - p.end) * k + BOTTOM_INSET, `${label}: bar height`);
-        near(box(b.firstElementChild!).bottom, box(el).bottom - BOTTOM_INSET, `${label}: controls at the inset`);
+        near(box(b).height, (barHeight(size, variant, "bottom") - p.end) * k + bottomInset(variant), `${label}: bar height`);
+        near(box(b.firstElementChild!).bottom, box(el).bottom - bottomInset(variant) - lift(size, variant, "bottom") * k, `${label}: controls at the inset, lifted`);
         near(scrollPadding(el, "bottom"), box(b).height, `${label}: scroll padding`);
       });
 
@@ -490,7 +507,7 @@ describe.each([["md", 1], ["xl", 1.1]] as const)("x-toolbar geometry: safe areas
         const html = bar(tag, size, variant, position, inner2);
         const el = mountPhone(position === "top" ? html + rows() : rows() + html, scaling);
         const group = q(el, tag);
-        const inset = position === "top" ? TOP_INSET : BOTTOM_INSET;
+        const inset = position === "top" ? TOP_INSET : bottomInset(variant);
         const p = params(variant, position);
         const gap = position === "top" ? p.start : p.end;
         const label = `${scaling} size ${size} ${variant} grouped ${position}`;

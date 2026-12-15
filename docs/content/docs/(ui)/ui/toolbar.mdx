@@ -229,18 +229,19 @@ A bar is as tall as its controls plus fixed insets. Set the bar's `data-size` to
 | --- | --- | --- |
 | top, size `2` | 56px | 64px |
 | top, size `3` | 64px | 72px |
-| bottom, size `2` | 56px | 60px |
-| bottom, size `3` | 64px | 68px |
+| bottom, size `2` | 56px | 70px |
+| bottom, size `3` | 64px | 80px |
+| tab bar (stacked segmented control), size `2` | 76px | 76px |
 | two rows, top, size `3` | 116px | 136px |
 | large title, size `1` | 54px — one 30px line (`--font-size-6`, 24px), 16px above, 8px below | same |
-| large title, size `2` | 60px — one 36px line (`--font-size-7`, 28px) | same |
+| large title, size `2` | 60px — one 36px line (31px, between `--font-size-7` and `--font-size-8`) | same |
 | large title, size `3` *(default)* | 64px — one 40px line (`--font-size-8`, 35px) | same |
 
 - **`surface`** — 12px above and below the controls.
-- **`clean`, `soft`** — controls sit in 4px capsules; 16px above and 8px below at the top, 4px above and 16px below at the bottom.
+- **`clean`, `soft`** — capsules pad their controls 4px at the top, 6px at the bottom and 4px around a tab bar's stacked tabs; at the top, 16px above, 8px below and 16px from the sides; at the bottom, 4px above and 16px below. At the bottom, capsules center in a tab bar's band: a tab bar sits 21px from the sides, smaller capsules sit further in, the same distance from the sides and the bottom.
 - **Large title** — `data-size` changes the type only; the padding stays. The bar beside it collapses over the title's own height, so a smaller title collapses sooner.
 
-A bar's edge gap grows to `safe-area-inset-top` or `safe-area-inset-bottom`. The inset replaces the gap rather than adding to it. Inside an `.x-card` there is no inset: a dialog or sheet sits off the screen edges. A card that reaches an edge sets `--x-safe-top` / `--x-safe-bottom` back to `env(safe-area-inset-*)`. Every size scales with `--scaling`. The frame's scroll padding matches the bars, so focused elements and anchors stop below them.
+A bar's edge gap grows to `safe-area-inset-top` or `safe-area-inset-bottom`. The inset replaces the gap rather than adding to it. A clean or soft bottom bar takes 13px less: its capsules clear the home indicator's band, not the whole inset. Inside an `.x-card` there is no inset: a dialog or sheet sits off the screen edges. A card that reaches an edge sets `--x-safe-top` / `--x-safe-bottom` back to `env(safe-area-inset-*)`. Every size scales with `--scaling`. The frame's scroll padding matches the bars, so focused elements and anchors stop below them.
 
 ## Accessibility
 

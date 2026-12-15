@@ -93,7 +93,7 @@ const meta = {
                 <span class:x-avatar-fallback>{song.initials}</span>
               </span>
               <div class:x-item-content>
-                <a class:x-item-link class:x-item-title data-variant="compact" href="#">
+                <a class:x-item-link class:x-item-title href="#">
                   {song.title}
                 </a>
                 {song.artist && (
@@ -123,7 +123,7 @@ const meta = {
                 </span>
               </span>
               <div class:x-item-content>
-                <span class:x-item-title data-variant="compact">Library</span>
+                <span class:x-item-title>Library</span>
                 <span class:x-item-description>128 songs</span>
               </div>
               <div class:x-item-trailing>
@@ -152,7 +152,7 @@ const meta = {
                 <span class:x-avatar-fallback>{message.initials}</span>
               </span>
               <div class:x-item-content>
-                <span class:x-item-title data-variant="compact">{message.from}</span>
+                <span class:x-item-title>{message.from}</span>
                 <span class:x-item-description>{message.preview}</span>
               </div>
               <div class:x-item-trailing>
@@ -242,7 +242,7 @@ const meta = {
                 </span>
               </span>
               <div class:x-item-content>
-                <span class:x-item-title data-variant="compact">Notifications</span>
+                <span class:x-item-title>Notifications</span>
                 <span class:x-item-description>
                   Sounds, badges, lock screen
                 </span>
@@ -276,7 +276,7 @@ const meta = {
               <span class:x-avatar-fallback>AL</span>
             </span>
             <div class:x-item-content>
-              <span class:x-item-title data-variant="compact">Alice Laurent</span>
+              <span class:x-item-title>Alice Laurent</span>
               <span class:x-item-description>alice@example.com</span>
             </div>
             <div class:x-item-trailing>
@@ -293,7 +293,7 @@ const meta = {
               <span class:x-avatar-fallback>BC</span>
             </span>
             <div class:x-item-content>
-              <span class:x-item-title data-variant="compact">Bruno Costa</span>
+              <span class:x-item-title>Bruno Costa</span>
               <span class:x-item-description>bruno@example.com</span>
             </div>
             <div class:x-item-trailing>
@@ -314,7 +314,7 @@ const meta = {
               </span>
             </span>
             <div class:x-item-content>
-              <span class:x-item-title data-variant="compact">chris@example.com</span>
+              <span class:x-item-title>chris@example.com</span>
               <span class:x-item-description>Invite expired</span>
             </div>
           </li>
@@ -331,7 +331,7 @@ const meta = {
         <div data-inset="fill">
           <a class:x-item href="#" data-interactive>
             <div class:x-item-content>
-              <span class:x-item-title data-variant="compact">Storage</span>
+              <span class:x-item-title>Storage</span>
               <span class:x-item-description>48 GB of 128 GB used</span>
             </div>
             <div class:x-item-trailing>
@@ -340,7 +340,7 @@ const meta = {
           </a>
           <a class:x-item href="#" data-interactive>
             <div class:x-item-content>
-              <span class:x-item-title data-variant="compact">
+              <span class:x-item-title>
                 Shipping address
               </span>
               <span class:x-item-description data-wrap>

@@ -71,15 +71,19 @@
  * SIZE — one formula for every bar                                                                *
  *                                                                                                 *
  *   h   = control height of the bar's data-size (1–4, default 2): --space-5 | 6 | 7 | 8            *
- *   cap = capsule padding: --space-1 in clean/soft (controls float in material groups), else 0     *
+ *   cap = capsule padding in clean/soft, else 0: top 4, bottom 6, around stacked tabs 4 (× scaling) *
  *   row = h + 2·cap                                                                               *
  *   bar = max(safe area, start) + n·row + (n − 1)·gap + end    (n rows: 1, or a group's 2–3)      *
+ *   floating bottom: the safe area less 13px; capsules center in a tab bar's band (end and sides   *
+ *   grow by (h·48/32 + 8 − row) / 2)                                                              *
  *                                                                                                 *
  *   surface               start = gap = end = --space-3                                           *
  *   clean / soft, top     start --space-4, gap --space-4, end --space-2                           *
- *   clean / soft, bottom  start --space-1, gap --space-4, end --space-4                           *
+ *   clean / soft, bottom  start --space-1, gap --space-4, end --space-4, sides 21px fixed (else    *
+ *                         --space-4)                                                              *
  *                                                                                                 *
- * A stacked control is taller, in units of h / 32: a button or toggle 56, a segmented track 58.   *
+ * A stacked control is taller, in units of h / 32: a button or toggle 56, a segmented track 52,   *
+ * 48 in a capsule (the capsule is its track: no inset).                                          *
  * A bar states the parameters from its own attributes; its rows inherit them (a group is a bar,  *
  * not a frame). An .x-frame with a bar as a child gets them too, for its scroll padding and for  *
  * the large title. The :has() is anchored on .x-frame: one whose subject can be any element is   *
@@ -97,6 +101,7 @@
   --x-top-gap: var(--space-3);
   --x-top-end: var(--space-3);
   --x-top-rows: 1;
+  --x-cap: var(--x-top-cap);
   --x-top-row: calc(var(--x-top-control) + 2 * var(--x-top-cap));
   /* the safe area replaces the edge gap, not adds to it */
   --x-top-edge: max(var(--x-safe-top), var(--x-top-start));
@@ -117,6 +122,7 @@
   --x-bottom-gap: var(--space-3);
   --x-bottom-end: var(--space-3);
   --x-bottom-rows: 1;
+  --x-cap: var(--x-bottom-cap);
   --x-bottom-row: calc(var(--x-bottom-control) + 2 * var(--x-bottom-cap));
   --x-bottom-edge: max(var(--x-safe-bottom), var(--x-bottom-end));
   --toolbar-bottom-height: calc(
@@ -162,10 +168,17 @@
 }
 .x-toolbar[data-position="bottom"]:not(.x-toolbar .x-toolbar):is([data-variant="soft"], [data-variant="clean"]),
 .x-frame:has(> .x-toolbar[data-position="bottom"]:is([data-variant="soft"], [data-variant="clean"])) {
-  --x-bottom-cap: var(--space-1);
+  /* capsules pad 6 at the bottom, 4 at the top */
+  --x-bottom-cap: calc(6px * var(--scaling));
   --x-bottom-start: var(--space-1);
   --x-bottom-gap: var(--space-4);
   --x-bottom-end: var(--space-4);
+  /* capsules center in a tab bar's band, which sits 21px (fixed) from the bottom and sides */
+  --x-bottom-band: calc(
+    max(0px, (var(--x-bottom-h) * 48 / 32 + 2 * var(--space-1) - var(--x-bottom-row)) / 2)
+  );
+  --x-bottom-edge: calc(max(var(--x-safe-bottom) - 13px, var(--x-bottom-end)) + var(--x-bottom-band));
+  --x-bottom-side: calc(21px + var(--x-bottom-band));
 }
 
 /* rows of a group */
@@ -186,7 +199,7 @@
   --x-bottom-rows: 3;
 }
 
-/* a stacked control (stacked, stacked-icon): a button or toggle 56 units, a segmented track 58 */
+/* a stacked control: a button or toggle 56 units, a segmented track 52, 48 in a capsule */
 .x-toolbar:not([data-position="bottom"]):not(.x-toolbar .x-toolbar):has(:is(.x-button, .x-toggle)[data-layout^="stacked"]),
 .x-frame:has(> .x-toolbar:not([data-position="bottom"]) :is(.x-button, .x-toggle)[data-layout^="stacked"]) {
   --x-top-control: calc(var(--x-top-h) * 56 / 32);
@@ -197,11 +210,22 @@
 }
 .x-toolbar:not([data-position="bottom"]):not(.x-toolbar .x-toolbar):has(.x-segmented-control[data-layout="stacked"]),
 .x-frame:has(> .x-toolbar:not([data-position="bottom"]) .x-segmented-control[data-layout="stacked"]) {
-  --x-top-control: calc(var(--x-top-h) * 58 / 32);
+  --x-top-control: calc(var(--x-top-h) * 52 / 32);
 }
 .x-toolbar[data-position="bottom"]:not(.x-toolbar .x-toolbar):has(.x-segmented-control[data-layout="stacked"]),
 .x-frame:has(> .x-toolbar[data-position="bottom"] .x-segmented-control[data-layout="stacked"]) {
-  --x-bottom-control: calc(var(--x-bottom-h) * 58 / 32);
+  --x-bottom-control: calc(var(--x-bottom-h) * 52 / 32);
+}
+.x-toolbar:not([data-position="bottom"]):not(.x-toolbar .x-toolbar):has(.x-group > .x-segmented-control[data-layout="stacked"]),
+.x-frame:has(> .x-toolbar:not([data-position="bottom"]) .x-group > .x-segmented-control[data-layout="stacked"]) {
+  --x-top-control: calc(var(--x-top-h) * 48 / 32);
+  --x-top-cap: var(--space-1);
+}
+/* a tab bar: tabs in a capsule padded 4 */
+.x-toolbar[data-position="bottom"]:not(.x-toolbar .x-toolbar):has(.x-group > .x-segmented-control[data-layout="stacked"]),
+.x-frame:has(> .x-toolbar[data-position="bottom"] .x-group > .x-segmented-control[data-layout="stacked"]) {
+  --x-bottom-control: calc(var(--x-bottom-h) * 48 / 32);
+  --x-bottom-cap: var(--space-1);
 }
 
 /***************************************************************************************************
@@ -451,6 +475,7 @@
   min-block-size: var(--toolbar-bottom-height);
   /* home indicator below */
   padding-block: var(--x-bottom-start) var(--x-bottom-edge);
+  padding-inline: var(--x-bottom-side, var(--space-4));
 
   /* hairline on the top edge */
   &::before {
@@ -467,6 +492,12 @@
     (tan(atan2(var(--scroll-y-end, 100vh), var(--x-toolbar-distance))) - 0.6) / 0.4,
     1
   );
+}
+
+/* the bar pads its capsules with its cap; corners stay concentric */
+.x-toolbar:is([data-variant="soft"], [data-variant="clean"]) .x-group[data-variant="material"] {
+  padding: var(--x-cap);
+  border-radius: calc(var(--x-group-radius) + var(--x-cap));
 }
 
 /***************************************************************************************************
@@ -539,6 +570,7 @@
 
 .x-toolbar[data-position="bottom"] > .x-toolbar {
   min-block-size: var(--x-bottom-row);
+  padding-inline: var(--x-bottom-side, var(--space-4));
 }
 
 /* a row with its own variant paints it (clean paints nothing) */
@@ -634,7 +666,8 @@
 }
 
 .x-large-title[data-size="2"] {
-  font-size: var(--font-size-7);
+  /* between --font-size-7 and 8: 34px at --scaling 1.1, on the same 36px line */
+  font-size: calc(31px * var(--scaling));
   letter-spacing: var(--letter-spacing-7);
 }
 

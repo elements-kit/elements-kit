@@ -48,11 +48,12 @@ const song = (size: string, description = true) => `
     </div>
   </li>`;
 
-// size → avatar, spacing (padding and gaps), row height, title px, compact title px
-for (const [size, avatarSize, spacing, height, title, compact] of [
-  ["1", 24, 8, 40, 12, 10],
-  ["2", 32, 8, 48, 14, 12],
-  ["3", 40, 12, 64, 16, 14],
+// size → avatar, inline padding and gap, block padding (and text → trailing), row height with / without a description,
+// title px, compact title px (the row's text)
+for (const [size, avatarSize, spacing, padding, heightWith, heightWithout, title, compact] of [
+  ["1", 24, 8, 8, 48, 40, 12, 12],
+  ["2", 32, 12, 8, 48, 48, 14, 12],
+  ["3", 40, 16, 12, 64, 64, 16, 14],
 ] as const) {
   describe(`size ${size}`, () => {
     for (const description of [true, false]) {
@@ -60,9 +61,11 @@ for (const [size, avatarSize, spacing, height, title, compact] of [
         const row = mount(song(size, description), { size });
         const r = box(row);
         const a = box(q(".x-avatar"));
+        const height = description ? heightWith : heightWithout;
         expect(r.height).toBe(height);
         expect(a.width).toBe(avatarSize);
-        expect([a.top - r.top, r.bottom - a.bottom, a.left - r.left]).toEqual([spacing, spacing, spacing]);
+        const v = (height - avatarSize) / 2;
+        expect([a.top - r.top, r.bottom - a.bottom, a.left - r.left]).toEqual([v, v, spacing]);
         expect(box(q(".x-item-content")).left - a.right).toBe(spacing);
 
         for (const part of [".x-avatar", ".x-item-content", ".x-item-trailing"]) {
@@ -79,12 +82,22 @@ for (const [size, avatarSize, spacing, height, title, compact] of [
       delete t.dataset.variant;
       expect(css(t).fontSize).toBe(`${title}px`);
       expect(css(t).fontWeight).toBe("400");
-      expect(box(row).height).toBe(height);
+      expect(box(row).height).toBe(heightWithout);
     });
 
-    it("ends a text icon button's glyph at the row padding, like a chevron", () => {
+    it("keeps a text-only row at the size's minimum height", () => {
+      const row = mount(`<a class="x-item" href="#"><div class="x-item-content"><span class="x-item-title">Language</span></div></a>`, { size });
+      expect(box(row).height).toBe({ "1": 40, "2": 48, "3": 64 }[size]);
+    });
+
+    it("ends a text icon button's glyph at the start padding, like a chevron", () => {
       const row = mount(song(size), { size });
       expect(box(row).right - box(q(".x-item-trailing svg")).right).toBe(spacing);
+    });
+
+    it("puts trailing one block padding after the text, a step tighter than the gap", () => {
+      mount(song(size), { size });
+      expect(box(q(".x-item-trailing")).left - box(q(".x-item-content")).right).toBe(padding);
     });
 
     it("draws data-separator from where the text starts, and not under the last row", () => {
@@ -116,7 +129,7 @@ for (const [size, avatarSize, spacing, height, title, compact] of [
       row.dataset.align = "start";
       q(".x-item-description").textContent = "A long preview that keeps going ".repeat(12);
       const lineHeight = parseFloat(css(q(".x-item-description")).lineHeight);
-      expect(box(q(".x-avatar")).top - box(row).top).toBe(spacing);
+      expect(box(q(".x-avatar")).top - box(row).top).toBe(padding);
       expect(Math.round(box(q(".x-item-description")).height / lineHeight)).toBe(3);
       // lines past 3 are hidden, not spilled over the next row
       const next = document.createElement("div");

@@ -38,12 +38,15 @@ const floats = (variant: Variant) => variant !== "surface";
 
 function params(variant: Variant, position: Position) {
   if (!floats(variant)) return { start: 12, gap: 12, end: 12, cap: 0 };
-  return position === "top" ? { start: 16, gap: 16, end: 8, cap: 4 } : { start: 4, gap: 16, end: 16, cap: 4 };
+  return position === "top" ? { start: 16, gap: 16, end: 8, cap: 4 } : { start: 4, gap: 16, end: 16, cap: 6 };
 }
 const barHeight = (size: Size, variant: Variant, position: Position, rows = 1) => {
   const p = params(variant, position);
-  return p.start + rows * (CONTROL[size] + 2 * p.cap) + (rows - 1) * p.gap + p.end;
+  return p.start + rows * (CONTROL[size] + 2 * p.cap) + (rows - 1) * p.gap + p.end + lift(size, variant, position);
 };
+/** a floating bottom bar centers its capsules in a tab capsule's band (h·48/32 + 8) */
+const lift = (size: Size, variant: Variant, position: Position) =>
+  floats(variant) && position === "bottom" ? Math.max(0, (CONTROL[size] * 0.5 + 8 - 2 * params(variant, position).cap) / 2) : 0;
 
 let host: HTMLElement | undefined;
 
@@ -464,7 +467,7 @@ describe.runIf(native)("a long dialog: a data-inset=fill scroller inside the car
 describe("large title data-size", () => {
   it.each([
     ["1", "24px", "30px"],
-    ["2", "28px", "36px"],
+    ["2", "31px", "36px"],
     ["3", "35px", "40px"],
     ["", "35px", "40px"],
   ])("data-size=%s: %s on a %s line", (size, font, line) => {
@@ -570,7 +573,8 @@ describe.each(SIZES)("a long title, data-size=%s", (size) => {
     expect(title.scrollWidth, "truncated").toBeGreaterThan(title.clientWidth);
     expect(box(title).left, "after the start buttons").toBeGreaterThanOrEqual(box(start).right);
     expect(box(title).right, "before the end buttons").toBeLessThanOrEqual(box(end).left);
-    near(box(start).left - box(b).left, 16, "start buttons whole, on the padding");
-    near(box(b).right - box(end).right, 16, "end buttons whole, on the padding");
+    const pad = 16;
+    near(box(start).left - box(b).left, pad, "start buttons whole, on the padding");
+    near(box(b).right - box(end).right, pad, "end buttons whole, on the padding");
   });
 });
