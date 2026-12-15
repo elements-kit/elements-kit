@@ -111,3 +111,57 @@ describe("x-group direction", () => {
     expectJoined(kids, "ltr");
   });
 });
+
+describe("x-group data-orientation=vertical", () => {
+  const vertical = (attrs = "") =>
+    `<div class="x-group" data-orientation="vertical" ${attrs}>${btn("One")}${btn("Two")}${btn("Three")}</div>`;
+
+  it.each(["ltr", "rtl"] as const)("joins top to bottom, the same in %s", (dir) => {
+    const [first, mid, last] = mount(dir, vertical());
+    const [r1, r2, r3] = [first!, mid!, last!].map((el) => el.getBoundingClientRect());
+
+    // 1px borders overlap: neighbours share an edge pixel; one column, one width
+    expect(Math.round(r2!.top)).toBe(Math.round(r1!.bottom) - 1);
+    expect(Math.round(r3!.top)).toBe(Math.round(r2!.bottom) - 1);
+    expect([r2!.left, r3!.left]).toEqual([r1!.left, r1!.left]);
+    expect([r2!.width, r3!.width]).toEqual([r1!.width, r1!.width]);
+
+    // outer corners kept: the first's top, the last's bottom
+    expect(radii(first!).tl).toBeGreaterThan(0);
+    expect(radii(first!).tr).toBeGreaterThan(0);
+    expect([radii(first!).bl, radii(first!).br]).toEqual([0, 0]);
+    expect(radii(mid!)).toEqual({ tl: 0, tr: 0, bl: 0, br: 0 });
+    expect([radii(last!).tl, radii(last!).tr]).toEqual([0, 0]);
+    expect(radii(last!).bl).toBeGreaterThan(0);
+    expect(radii(last!).br).toBeGreaterThan(0);
+  });
+
+  it("gives up the bottom seam pixel, not a side one", () => {
+    const [first] = mount("ltr", vertical());
+
+    expect(getComputedStyle(first!).clipPath).toMatch(/^inset\(-\S+ -\S+ 1px( -\S+)?\)$/);
+  });
+
+  it("material: a capsule of stacked, unjoined controls, one width", () => {
+    const [first, second] = mount("ltr", vertical(`data-variant="material"`));
+
+    expect(second!.getBoundingClientRect().top).toBe(first!.getBoundingClientRect().bottom);
+    expect(second!.getBoundingClientRect().left).toBe(first!.getBoundingClientRect().left);
+    expect(second!.getBoundingClientRect().width).toBe(first!.getBoundingClientRect().width);
+    expect(radii(first!).bl).toBeGreaterThan(0);
+  });
+
+  it("material, stacked-icon: the first highlight as far from the top as from the sides, items 8 apart", () => {
+    const link = (label: string) =>
+      `<a class="unset x-button" data-layout="stacked-icon" data-size="2" data-variant="borderless" href="#"><svg viewBox="0 0 24 24"></svg><span>${label}</span></a>`;
+    mount("ltr", `<div class="x-group" data-orientation="vertical" data-variant="material">${link("Home")}${link("Library")}</div>`);
+    const capsule = host!.querySelector(".x-group")!.getBoundingClientRect();
+    const highlight = host!.querySelector("svg")!.getBoundingClientRect();
+    const [first, last] = [...host!.querySelectorAll("a")].map((a) => a.getBoundingClientRect());
+
+    expect(highlight.top - capsule.top).toBe(14);
+    expect(highlight.left - capsule.left).toBe(14);
+    expect(last!.top - first!.bottom).toBe(8);
+    expect(capsule.bottom - last!.bottom).toBe(14);
+  });
+});

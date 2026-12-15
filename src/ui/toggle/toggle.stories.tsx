@@ -2,6 +2,7 @@ import { StoryIcon } from "../../../storybook/icon";
 import type { Meta, StoryObj } from "@storybook/html-vite";
 
 import "./toggle.css";
+import "../toolbar/toolbar.css";
 
 interface Args {
   label: string;
@@ -142,39 +143,38 @@ export const Stacked: Story = {
   ),
 };
 
-/** Navigation rail: data-layout="stacked-icon" radio toggles, the selection on a highlight around the icon. */
+/** Navigation rail: data-layout="stacked-icon" radio toggles in a toolbar rail, the selection on a highlight around the icon. */
 export const NavigationRail: Story = {
   args: { variant: "borderless" },
   render: (args) => (
     <div style="display: flex; height: 360px; box-shadow: 0 0 0 1px var(--neutral-a5); border-radius: var(--radius-4); overflow: hidden">
-      <nav
-        aria-label="Sections"
-        style="display: flex; flex: none; flex-direction: column; max-width: 96px; gap: 16px; box-sizing: border-box; padding: 16px 8px; box-shadow: inset -1px 0 var(--neutral-a5)"
-      >
-        {(
-          [
-            ["Home", "home"],
-            ["Search", "search"],
-            ["Photos", "local_library"],
-            ["Profile", "person"],
-          ] as const
-        ).map(([label, name], i) => (
-          <label
-            class:x-toggle
-            data-layout="stacked-icon"
-            data-variant={args.variant}
-            data-size={args.size}
-          >
-            <input
-              type="radio"
-              name="rail"
-              class:unset
-              checked={i === 0 || undefined}
-            />
-            <StoryIcon name={name} />
-            <span>{label}</span>
-          </label>
-        ))}
+      <nav class:x-toolbar data-position="start" aria-label="Sections">
+        <div>
+          {(
+            [
+              ["Home", "home"],
+              ["Search", "search"],
+              ["Photos", "local_library"],
+              ["Profile", "person"],
+            ] as const
+          ).map(([label, name], i) => (
+            <label
+              class:x-toggle
+              data-layout="stacked-icon"
+              data-variant={args.variant}
+              data-size={args.size}
+            >
+              <input
+                type="radio"
+                name="rail"
+                class:unset
+                checked={i === 0 || undefined}
+              />
+              <StoryIcon name={name} />
+              <span>{label}</span>
+            </label>
+          ))}
+        </div>
       </nav>
       <main style="flex: 1; padding: 16px; color: var(--neutral-a11)">
         Content

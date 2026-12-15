@@ -515,11 +515,12 @@
   }
 }
 
-/* the state on a 36-unit square around the icon, the button's radius; 36 + 4 + 16 = 56 */
+/* the state on a 36-unit square around the icon, the button's radius; the label 2 units under it:
+   36 + 2 + 16 = 54 */
 .x-button:where([data-layout="stacked-icon"]) {
   --button-text-padding-x: 0px;
   --button-text-padding-y: 0px;
-  gap: calc(4 * var(--x-stacked-unit));
+  gap: calc(2 * var(--x-stacked-unit));
   min-height: 0;
   padding: 0;
   background-color: transparent;

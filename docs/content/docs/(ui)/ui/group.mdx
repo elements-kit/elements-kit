@@ -52,6 +52,7 @@ Attach a field to a button by placing them in the same group. Text-inputs and se
 | --- | --- |
 | `role` | `group` / `toolbar` / `radiogroup` — author-owned, per the controls inside |
 | `data-variant` | `material` — a floating capsule instead of a joined bar (see [Material](#material)) |
+| `data-orientation` | `vertical` — a column, joined top to bottom (see [Vertical](#vertical)) |
 | child `data-size` | `1`, `2`, `3` — set the **same** value on every child |
 | child `data-variant` | each control's own variants (`solid`, `outline`, `surface`, …) |
 
@@ -81,6 +82,17 @@ It is tuned for `data-size="2"` children: 32px plus 4px padding make a 40px caps
 </div>
 ```
 
+## Vertical
+
+`data-orientation="vertical"` stacks the children in a column, all one width. The join runs top to bottom, the same in either direction: the first child keeps its top corners, the last its bottom ones, and neighbours share one hairline. A `material` group stacks its controls apart, at one width. Stacked-icon controls in it sit 8px apart at size `2`, with as much room above the first highlight and below the last label as beside the highlight.
+
+```html
+<div class="x-group" data-orientation="vertical" role="group" aria-label="Zoom">
+  <button class="unset x-button" data-variant="outline" data-icon aria-label="Zoom in">…</button>
+  <button class="unset x-button" data-variant="outline" data-icon aria-label="Zoom out">…</button>
+</div>
+```
+
 ## How joining works
 
 The group flattens only the interior-facing corners: the first child keeps its leading corners, the last keeps its trailing corners, middle children are squared off. Corners use logical properties, so the join flips correctly under `dir="rtl"`. Neighbours overlap by 1px so their borders never double up, and the interacted control raises its `z-index` so its focus ring paints on top.
@@ -101,7 +113,6 @@ The group is presentational — it paints, it carries no semantics. You own the 
 
 - **Single-select from a short list** — that's the [segmented control](/ui/segmented-control), which carries a selection indicator and radio semantics. A group has no selected state.
 - **Spacing a row of controls** — if you want gaps rather than a joined unit, use flexbox with `gap`. The group is attached-only.
-- **Vertical stacks** — v1 is horizontal only.
 
 ## Browser support
 

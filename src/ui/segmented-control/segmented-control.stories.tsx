@@ -88,6 +88,7 @@ const IconControl = (props: {
   items: Item[];
   label: string;
   layout?: "stacked";
+  orientation?: "vertical";
   iconOnly?: boolean;
 }) => {
   const name = `seg-${groupId++}`;
@@ -98,6 +99,7 @@ const IconControl = (props: {
       data-variant={props.args.variant}
       data-size={props.args.size}
       data-layout={props.layout}
+      data-orientation={props.orientation}
       data-separators={props.args.separators === false ? "none" : undefined}
       data-disabled={props.args.disabled || undefined}
       role="radiogroup"
@@ -138,6 +140,23 @@ export const IconOnly: Story = {
 export const Stacked: Story = {
   render: (args) => (
     <IconControl args={args} items={TABS} label="Section" layout="stacked" />
+  ),
+};
+
+// Vertical — data-orientation="vertical": segments in a column, each the size's height; the
+// indicator slides down. Stacked, it is a tab rail.
+export const Vertical: Story = {
+  render: (args) => (
+    <div style="display: flex; gap: 24px; align-items: start">
+      <IconControl args={args} items={VIEWS} label="View" orientation="vertical" />
+      <IconControl
+        args={args}
+        items={TABS}
+        label="Section"
+        layout="stacked"
+        orientation="vertical"
+      />
+    </div>
   ),
 };
 

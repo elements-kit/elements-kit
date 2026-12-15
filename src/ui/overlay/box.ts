@@ -79,7 +79,7 @@ export const WINDOW_BOX = new WindowBox();
  * keyboard or pinch-zoom takes, positioned where it sits in the layout
  * viewport.
  *
- * iOS never resizes the layout viewport for the keyboard, so `WINDOW_BOX`
+ * Some phone browsers never resize the layout viewport for the keyboard, so `WINDOW_BOX`
  * (and `svh`) keep reporting the full screen — a surface docked to their
  * block-end edge ends up under the keyboard. Dock to this one instead.
  */

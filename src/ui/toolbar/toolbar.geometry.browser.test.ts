@@ -435,7 +435,7 @@ describe.each(SCALINGS)("x-toolbar geometry: large title, scaling %s", (scaling,
 
 // ── safe areas (a notch / home indicator) ───────────────────────────────────────────────────────
 // env(safe-area-inset-*) is 0 outside a phone; the toolbar reads it through --x-safe-top / --x-safe-bottom,
-// which these tests set to an iPhone's insets. An inset replaces the edge gap (max), not adds to it: both
+// which these tests set to a notched phone's insets. An inset replaces the edge gap (max), not adds to it: both
 // insets here are larger than any gap.
 
 const TOP_INSET = 47;

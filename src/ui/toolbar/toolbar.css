@@ -17,6 +17,7 @@
  *
  *   data-position="bottom"                 last child of the scroll container; background while
  *                                          content is below it, clear at the end
+ *   data-position="start | end"            a rail beside the content; the page lays it out (SIDE)
  *   data-reveal="always"                   background (and a bar title under a large title) shown
  *                                          from the start, no fade
  *   data-reveal="none"                     never revealed: no background or hairline, and no bar
@@ -57,6 +58,8 @@
 :where(:root) {
   --x-safe-top: env(safe-area-inset-top, 0px);
   --x-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --x-safe-left: env(safe-area-inset-left, 0px);
+  --x-safe-right: env(safe-area-inset-right, 0px);
 }
 
 /* a card (dialog, sheet) sits off the screen edges: no inset. One that reaches an edge sets
@@ -64,6 +67,8 @@
 :where(.x-card) {
   --x-safe-top: 0px;
   --x-safe-bottom: 0px;
+  --x-safe-left: 0px;
+  --x-safe-right: 0px;
 }
 
 /***************************************************************************************************
@@ -92,8 +97,8 @@
  *                                                                                                 *
  ***************************************************************************************************/
 
-.x-toolbar:not([data-position="bottom"]):not(.x-toolbar .x-toolbar),
-.x-frame:has(> .x-toolbar:not([data-position="bottom"])) {
+.x-toolbar:not([data-position]):not(.x-toolbar .x-toolbar),
+.x-frame:has(> .x-toolbar:not([data-position])) {
   --x-top-h: var(--space-6);
   --x-top-control: var(--x-top-h);
   --x-top-cap: 0px;
@@ -133,16 +138,16 @@
 }
 
 /* h */
-.x-toolbar:not([data-position="bottom"]):not(.x-toolbar .x-toolbar)[data-size="1"],
-.x-frame:has(> .x-toolbar:not([data-position="bottom"])[data-size="1"]) {
+.x-toolbar:not([data-position]):not(.x-toolbar .x-toolbar)[data-size="1"],
+.x-frame:has(> .x-toolbar:not([data-position])[data-size="1"]) {
   --x-top-h: var(--space-5);
 }
-.x-toolbar:not([data-position="bottom"]):not(.x-toolbar .x-toolbar)[data-size="3"],
-.x-frame:has(> .x-toolbar:not([data-position="bottom"])[data-size="3"]) {
+.x-toolbar:not([data-position]):not(.x-toolbar .x-toolbar)[data-size="3"],
+.x-frame:has(> .x-toolbar:not([data-position])[data-size="3"]) {
   --x-top-h: var(--space-7);
 }
-.x-toolbar:not([data-position="bottom"]):not(.x-toolbar .x-toolbar)[data-size="4"],
-.x-frame:has(> .x-toolbar:not([data-position="bottom"])[data-size="4"]) {
+.x-toolbar:not([data-position]):not(.x-toolbar .x-toolbar)[data-size="4"],
+.x-frame:has(> .x-toolbar:not([data-position])[data-size="4"]) {
   --x-top-h: var(--space-8);
 }
 .x-toolbar[data-position="bottom"]:not(.x-toolbar .x-toolbar)[data-size="1"],
@@ -159,8 +164,8 @@
 }
 
 /* clean / soft */
-.x-toolbar:not([data-position="bottom"]):not(.x-toolbar .x-toolbar):is([data-variant="soft"], [data-variant="clean"]),
-.x-frame:has(> .x-toolbar:not([data-position="bottom"]):is([data-variant="soft"], [data-variant="clean"])) {
+.x-toolbar:not([data-position]):not(.x-toolbar .x-toolbar):is([data-variant="soft"], [data-variant="clean"]),
+.x-frame:has(> .x-toolbar:not([data-position]):is([data-variant="soft"], [data-variant="clean"])) {
   --x-top-cap: var(--space-1);
   --x-top-start: var(--space-4);
   --x-top-gap: var(--space-4);
@@ -182,12 +187,12 @@
 }
 
 /* rows of a group */
-.x-toolbar:not([data-position="bottom"]):not(.x-toolbar .x-toolbar):has(> .x-toolbar + .x-toolbar),
-.x-frame:has(> .x-toolbar:not([data-position="bottom"]) > .x-toolbar + .x-toolbar) {
+.x-toolbar:not([data-position]):not(.x-toolbar .x-toolbar):has(> .x-toolbar + .x-toolbar),
+.x-frame:has(> .x-toolbar:not([data-position]) > .x-toolbar + .x-toolbar) {
   --x-top-rows: 2;
 }
-.x-toolbar:not([data-position="bottom"]):not(.x-toolbar .x-toolbar):has(> .x-toolbar + .x-toolbar + .x-toolbar),
-.x-frame:has(> .x-toolbar:not([data-position="bottom"]) > .x-toolbar + .x-toolbar + .x-toolbar) {
+.x-toolbar:not([data-position]):not(.x-toolbar .x-toolbar):has(> .x-toolbar + .x-toolbar + .x-toolbar),
+.x-frame:has(> .x-toolbar:not([data-position]) > .x-toolbar + .x-toolbar + .x-toolbar) {
   --x-top-rows: 3;
 }
 .x-toolbar[data-position="bottom"]:not(.x-toolbar .x-toolbar):has(> .x-toolbar + .x-toolbar),
@@ -200,24 +205,24 @@
 }
 
 /* a stacked control: a button or toggle 56 units, a segmented track 52, 48 in a capsule */
-.x-toolbar:not([data-position="bottom"]):not(.x-toolbar .x-toolbar):has(:is(.x-button, .x-toggle)[data-layout^="stacked"]),
-.x-frame:has(> .x-toolbar:not([data-position="bottom"]) :is(.x-button, .x-toggle)[data-layout^="stacked"]) {
+.x-toolbar:not([data-position]):not(.x-toolbar .x-toolbar):has(:is(.x-button, .x-toggle)[data-layout^="stacked"]),
+.x-frame:has(> .x-toolbar:not([data-position]) :is(.x-button, .x-toggle)[data-layout^="stacked"]) {
   --x-top-control: calc(var(--x-top-h) * 56 / 32);
 }
 .x-toolbar[data-position="bottom"]:not(.x-toolbar .x-toolbar):has(:is(.x-button, .x-toggle)[data-layout^="stacked"]),
 .x-frame:has(> .x-toolbar[data-position="bottom"] :is(.x-button, .x-toggle)[data-layout^="stacked"]) {
   --x-bottom-control: calc(var(--x-bottom-h) * 56 / 32);
 }
-.x-toolbar:not([data-position="bottom"]):not(.x-toolbar .x-toolbar):has(.x-segmented-control[data-layout="stacked"]),
-.x-frame:has(> .x-toolbar:not([data-position="bottom"]) .x-segmented-control[data-layout="stacked"]) {
+.x-toolbar:not([data-position]):not(.x-toolbar .x-toolbar):has(.x-segmented-control[data-layout="stacked"]),
+.x-frame:has(> .x-toolbar:not([data-position]) .x-segmented-control[data-layout="stacked"]) {
   --x-top-control: calc(var(--x-top-h) * 52 / 32);
 }
 .x-toolbar[data-position="bottom"]:not(.x-toolbar .x-toolbar):has(.x-segmented-control[data-layout="stacked"]),
 .x-frame:has(> .x-toolbar[data-position="bottom"] .x-segmented-control[data-layout="stacked"]) {
   --x-bottom-control: calc(var(--x-bottom-h) * 52 / 32);
 }
-.x-toolbar:not([data-position="bottom"]):not(.x-toolbar .x-toolbar):has(.x-group > .x-segmented-control[data-layout="stacked"]),
-.x-frame:has(> .x-toolbar:not([data-position="bottom"]) .x-group > .x-segmented-control[data-layout="stacked"]) {
+.x-toolbar:not([data-position]):not(.x-toolbar .x-toolbar):has(.x-group > .x-segmented-control[data-layout="stacked"]),
+.x-frame:has(> .x-toolbar:not([data-position]) .x-group > .x-segmented-control[data-layout="stacked"]) {
   --x-top-control: calc(var(--x-top-h) * 48 / 32);
   --x-top-cap: var(--space-1);
 }
@@ -494,6 +499,89 @@
   );
 }
 
+/***************************************************************************************************
+ *                                                                                                 *
+ * SIDE — data-position="start | end": a rail beside the content                                   *
+ *                                                                                                 *
+ * The page lays it out (a flex or grid row stretches it to the row's height); the content beside  *
+ * it scrolls, not the rail. Nothing scrolls under it: its background shows from the start.        *
+ * Regions stack: start at the top, middle under it, end at the bottom.                            *
+ *                                                                                                 *
+ ***************************************************************************************************/
+
+.x-toolbar:is([data-position="start"], [data-position="end"]) {
+  --toolbar-button-gap: var(--space-4);
+  --toolbar-region-gap: var(--space-5);
+  /* a capsule's padding: clean / soft only, as a bar's */
+  --x-cap: 0px;
+  /* the first and last rows are a bar's row at a bar's edge distance, so controls line up with
+     the bars beside them (a text button's bleed centers away, as in a bar) */
+  --x-rail-row: calc(var(--space-6) + 2 * var(--x-cap));
+  /* both sides; the screen edge also clears its safe area (physical, swapped below) */
+  --x-rail-edge: var(--space-2);
+  --x-rail-safe: var(--x-safe-left);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(var(--x-rail-row), auto) 1fr minmax(var(--x-rail-row), auto);
+  /* shorter than its items, it scrolls them */
+  overflow-y: auto;
+  padding-block: var(--space-3);
+  padding-inline: max(var(--x-rail-safe), var(--x-rail-edge)) var(--x-rail-edge);
+
+  /* nothing scrolls under it: revealed from the start, the hairline on the content side */
+  &:not([data-reveal="none"]) {
+    --x-toolbar-reveal: 1;
+  }
+
+  &::before {
+    box-shadow: none;
+    border: 0 solid var(--neutral-a5);
+    border-inline-end-width: 1px;
+  }
+
+  /* clean / soft: capsules 16 from the sides, as a floating bar's */
+  &:is([data-variant="clean"], [data-variant="soft"]) {
+    --x-cap: var(--space-1);
+    --x-rail-edge: var(--space-4);
+    padding-block: var(--space-4);
+  }
+
+  &[data-variant="soft"]::before {
+    content: none;
+  }
+
+  /* regions: rows of the one column; the items stack across the rail's width */
+  :where(& > *) {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+    justify-self: stretch;
+  }
+  :where(& > :nth-child(2):not(:last-child)) {
+    grid-row: 2;
+    align-self: start;
+  }
+  :where(& > :last-child:not(:first-child)) {
+    grid-row: 3;
+  }
+  :where(& > :not(.x-button, .x-toggle)) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.x-toolbar[data-position="end"] {
+  padding-inline: var(--x-rail-edge) max(var(--x-rail-safe), var(--x-rail-edge));
+
+  &::before {
+    border-inline-width: 1px 0;
+  }
+}
+
+/* a rail on the right edge clears the right safe area */
+.x-toolbar:is([data-position="start"]:dir(rtl), [data-position="end"]:dir(ltr)) {
+  --x-rail-safe: var(--x-safe-right);
+}
+
 /* the bar pads its capsules with its cap; corners stay concentric */
 .x-toolbar:is([data-variant="soft"], [data-variant="clean"]) .x-group[data-variant="material"] {
   padding: var(--x-cap);
@@ -760,8 +848,8 @@
 
   /* no large title: the background fades in as content scrolls under the bar */
   .x-toolbar:not(
-    [data-position="bottom"],
-    [data-position="bottom"] > .x-toolbar,
+    [data-position],
+    [data-position] > .x-toolbar,
     :has(+ .x-large-title),
     .x-large-title + .x-toolbar,
     :is(.x-toolbar:has(+ .x-large-title), .x-large-title + .x-toolbar)
@@ -796,8 +884,8 @@
  *                                                                                                 *
  * PHONE BROWSER TAB — the browser owns the edges                                                  *
  *                                                                                                 *
- * In a browser tab (not a Home Screen app) iOS Safari reports no safe areas and paints the status *
- * bar and toolbar strips itself, extending a background color at the edge as a solid tint. So a   *
+ * In a browser tab (not a home screen app) a phone browser may report no safe areas and paint the *
+ * status bar and toolbar strips itself, extending an edge background color as a solid tint. So a  *
  * surface bar is made solid: the tint matches it instead of cutting its translucency off. A soft  *
  * edge keeps its gradient: an image, not a color, it is not extended.                             *
  *                                                                                                 *
@@ -828,5 +916,10 @@
     background-color: Canvas;
     backdrop-filter: none;
     border-block-end: 1px solid CanvasText;
+  }
+
+  .x-toolbar:is([data-position="start"], [data-position="end"])::before {
+    border-block-end: 0;
+    border-color: CanvasText;
   }
 }

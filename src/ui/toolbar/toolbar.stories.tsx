@@ -167,12 +167,15 @@ const BackButton = (props: {
 const Group = (props: {
   variant: Variant;
   label?: string;
+  /** a rail's capsule: a column */
+  vertical?: boolean;
   children?: Children;
 }) =>
   floats(props.variant) ? (
     <div
       class:x-group
       data-variant="material"
+      data-orientation={props.vertical ? "vertical" : undefined}
       role={props.label ? "group" : undefined}
       aria-label={props.label}
     >
@@ -302,6 +305,38 @@ const Controls = (props: { children?: Children }) => (
 );
 
 /** List rows; colored swatches show what translucent bars let through. */
+/** Drawing tools, one at a time (radios sharing a name), in a group. */
+const Tools = (props: { variant: Variant; vertical?: boolean }) => {
+  const name = `toolbar-tool-${segmentedId++}`;
+  return (
+    <Group variant={props.variant} label="Tools" vertical={props.vertical}>
+      {(
+        [
+          ["Pen", ICONS.pen],
+          ["Text", ICONS.text],
+          ["Shapes", ICONS.shapes],
+        ] as const
+      ).map(([label, icon], i) => (
+        <label
+          class:x-toggle
+          data-variant="borderless"
+          data-size={controlSize(props.variant)}
+          data-icon=""
+        >
+          <input
+            type="radio"
+            name={name}
+            class:unset
+            checked={i === 0 || undefined}
+            aria-label={label}
+          />
+          <Icon name={icon} />
+        </label>
+      ))}
+    </Group>
+  );
+};
+
 const Rows = (props: { items: string[] }) => (
   <ul class:unset role="list">
     {props.items.map((item, i) => (
@@ -568,6 +603,7 @@ export const Notes: Story = {
 
 /** Bar only; a segmented control is the whole bottom bar. */
 export const Photos: Story = {
+  parameters: { controls: { exclude: ["titleSize"] } },
   args: { variant: "soft" },
   render: (args) => (
     <Screen variant={args.variant}>
@@ -633,6 +669,111 @@ export const TabBar: Story = {
   ),
 };
 
+const RAIL: { label: string; name: IconName }[] = [
+  { label: "Home", name: "home" },
+  { label: "Library", name: "local_library" },
+  { label: "Videos", name: "videocam" },
+];
+
+/** A stacked-icon link; the current one is soft, the rest borderless and neutral. */
+const RailLink = (props: { label: string; name: IconName; current?: boolean }) => (
+  <a
+    class:unset
+    class:x-button
+    href="#"
+    data-layout="stacked-icon"
+    data-size="2"
+    data-variant={props.current ? "soft" : "borderless"}
+    data-accent={props.current ? undefined : "neutral"}
+    aria-current={props.current ? "page" : undefined}
+  >
+    <Icon name={props.name} />
+    <span>{props.label}</span>
+  </a>
+);
+
+/**
+ * A side rail (data-position="start"). The page lays it out: a flex row stretches it to the row's
+ * height, and the content beside it scrolls, with its own top bar. clean / soft: each region is a
+ * material capsule.
+ */
+export const Rail: Story = {
+  parameters: { controls: { exclude: ["titleSize"] } },
+  render: (args) => (
+    <div style="display:flex; block-size:100dvh">
+      <nav
+        class:x-toolbar
+        data-position="start"
+        data-variant={args.variant}
+        aria-label="Main"
+      >
+        <Group variant={args.variant} vertical>
+          {RAIL.map((item, i) => (
+            <RailLink label={item.label} name={item.name} current={i === 0} />
+          ))}
+        </Group>
+        <Group variant={args.variant} vertical>
+          <RailLink label="Profile" name="person" />
+        </Group>
+      </nav>
+      <div class:x-frame style="flex:1; min-inline-size:0; overflow:auto">
+        <header
+          class:x-toolbar
+          data-variant={args.variant}
+          data-size={controlSize(args.variant)}
+        >
+          <Title text="Library" />
+        </header>
+        <div>
+          <Rows items={NOTES} />
+        </div>
+      </div>
+    </div>
+  ),
+};
+
+/**
+ * Tools down the side, under a top bar that spans the width; nothing scrolls under that bar, so it
+ * is always revealed.
+ */
+export const ToolRail: Story = {
+  parameters: { controls: { exclude: ["titleSize"] } },
+  args: { variant: "soft" },
+  render: (args) => (
+    <div style="display:flex; flex-direction:column; block-size:100dvh">
+      <header
+        class:x-toolbar
+        data-variant={args.variant}
+        data-size={controlSize(args.variant)}
+        data-reveal="always"
+      >
+        <Group variant={args.variant}>
+          <BackButton variant={args.variant} label="Back" />
+        </Group>
+        <Title text="Q3 Report" />
+        <div />
+      </header>
+      <div style="display:flex; flex:1; min-block-size:0">
+        <nav
+          class:x-toolbar
+          data-position="start"
+          data-variant={args.variant}
+          aria-label="Tools"
+        >
+          <Tools variant={args.variant} vertical />
+          <Group variant={args.variant} vertical>
+            <IconButton variant={args.variant} label="Share" name={ICONS.share} />
+            <IconButton variant={args.variant} label="More" name={ICONS.more} />
+          </Group>
+        </nav>
+        <div style="flex:1; min-inline-size:0; overflow:auto">
+          <Rows items={NOTES} />
+        </div>
+      </div>
+    </div>
+  ),
+};
+
 /** A compose button in its own row, grouped with the bottom bar. */
 export const Mail: Story = {
   args: { variant: "soft" },
@@ -695,6 +836,7 @@ export const Mail: Story = {
 
 /** A grouped top bar: the title row and the search row stick as one. */
 export const Files: Story = {
+  parameters: { controls: { exclude: ["titleSize"] } },
   args: { variant: "soft" },
   render: (args) => (
     <Screen variant={args.variant}>
@@ -725,7 +867,7 @@ export const Files: Story = {
 
 /** No bar: a large title with an avatar that scrolls away. */
 export const Today: Story = {
-  parameters: { controls: { exclude: ["variant"] } },
+  parameters: { controls: { exclude: ["variant", "titleSize"] } },
   render: () => (
     <Screen>
       <div class:x-large-title>
@@ -746,6 +888,7 @@ export const Today: Story = {
 
 /** Material-like: title next to back, icon actions, no large title. */
 export const Chat: Story = {
+  parameters: { controls: { exclude: ["titleSize"] } },
   render: (args) => (
     <Screen variant={args.variant}>
       <header
@@ -775,13 +918,11 @@ export const Chat: Story = {
   ),
 };
 
-/** iPad item groupings (HIG): [back title] … [tools] … [share more]. */
+/** Item groupings: [back title] … [tools] … [share more]. */
 export const Editor: Story = {
+  parameters: { controls: { exclude: ["titleSize"] } },
   args: { variant: "soft" },
-  render: (args) => {
-    /** one tool at a time: radios sharing a name */
-    const toolName = `toolbar-tool-${segmentedId++}`;
-    return (
+  render: (args) => (
       <Screen variant={args.variant}>
         <header
           class:x-toolbar
@@ -794,31 +935,7 @@ export const Editor: Story = {
             </Group>
             <Title text="Q3 Report" />
           </div>
-          <Group variant={args.variant} label="Tools">
-            {(
-              [
-                ["Pen", ICONS.pen],
-                ["Text", ICONS.text],
-                ["Shapes", ICONS.shapes],
-              ] as const
-            ).map(([label, name], i) => (
-              <label
-                class:x-toggle
-                data-variant="borderless"
-                data-size={controlSize(args.variant)}
-                data-icon=""
-              >
-                <input
-                  type="radio"
-                  name={toolName}
-                  class:unset
-                  checked={i === 0 || undefined}
-                  aria-label={label}
-                />
-                <Icon name={name} />
-              </label>
-            ))}
-          </Group>
+          <Tools variant={args.variant} />
           <Group variant={args.variant}>
             <IconButton
               variant={args.variant}
@@ -832,8 +949,7 @@ export const Editor: Story = {
           <Rows items={NOTES} />
         </div>
       </Screen>
-    );
-  },
+  ),
 };
 
 /** The page scrolls: bar nested in the app (main > section), --scroll-y lives on <html>. */
@@ -880,6 +996,7 @@ export const PageScroll: Story = {
 
 /** A dialog: data-inset bars in a card; the card drops its padding on their edges. */
 export const Dialog: Story = {
+  parameters: { controls: { exclude: ["variant", "titleSize"] } },
   render: () => (
     <div
       class:x-card
@@ -930,6 +1047,7 @@ export const Dialog: Story = {
 /** A long dialog: the card can't scroll itself, so a data-inset="fill" scroller holds the bars and
  *  the body. The header's background fades in once the body scrolls under it. */
 export const DialogScroll: Story = {
+  parameters: { controls: { exclude: ["variant", "titleSize"] } },
   render: () => (
     <div
       class:x-card

@@ -162,9 +162,10 @@
   }
 }
 
-/* the state on a 36-unit square around the icon, the toggle's radius; 36 + 4 + 16 = 56 */
+/* the state on a 36-unit square around the icon, the toggle's radius; the label 2 units under it:
+   36 + 2 + 16 = 54 */
 .x-toggle:where([data-layout="stacked-icon"]) {
-  gap: calc(4 * var(--x-stacked-unit));
+  gap: calc(2 * var(--x-stacked-unit));
   min-height: 0;
   padding: 0;
   background-color: transparent;

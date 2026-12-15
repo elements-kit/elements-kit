@@ -17,6 +17,8 @@
  *     </label>
  *     <label><input type="radio" name="g" value="b"><span>B</span></label>
  *   </div>
+ *
+ *   data-orientation="vertical"   segments in a column, each the size's height (a tab rail)
  */
 
 .x-segmented-control {
@@ -37,6 +39,8 @@
   margin: 0;
   padding: 0;
   border: 0;
+  /* the size's height (SIZES); a vertical control gives it to each row */
+  height: var(--seg-height);
 
   /* taps pass through to the segment: WebKit skips touch-action on SVG, so a tap on the icon zooms */
   /* stylelint-disable-next-line selector-max-type */
@@ -54,6 +58,7 @@
 
   --seg-inset: 1px;
   --seg-transition-duration: 100ms;
+  --seg-ease: cubic-bezier(0.45, 0.05, 0.55, 0.95);
   --seg-track-radius: max(var(--radius-2), var(--radius-pill));
   --seg-indicator-radius: max(
     0.5px,
@@ -245,8 +250,8 @@
     box-shadow: 0 0 0 1px var(--neutral-a4);
 
     transition:
-      left var(--seg-transition-duration) cubic-bezier(0.45, 0.05, 0.55, 0.95),
-      right var(--seg-transition-duration) cubic-bezier(0.45, 0.05, 0.55, 0.95);
+      left var(--seg-transition-duration) var(--seg-ease),
+      right var(--seg-transition-duration) var(--seg-ease);
   }
 
   /* No selection — hide the slider. */
@@ -338,7 +343,7 @@
 
 .x-segmented-control:where(:not([data-size])),
 .x-segmented-control:where([data-size="2"]) {
-  height: var(--space-6);
+  --seg-height: var(--space-6);
   --seg-track-radius: max(var(--radius-2), var(--radius-pill));
   font-size: var(--font-size-2);
   line-height: var(--line-height-2);
@@ -349,7 +354,7 @@
 }
 
 .x-segmented-control:where([data-size="1"]) {
-  height: var(--space-5);
+  --seg-height: var(--space-5);
   --seg-track-radius: max(var(--radius-1), var(--radius-pill));
   font-size: var(--font-size-1);
   line-height: var(--line-height-1);
@@ -361,7 +366,7 @@
 }
 
 .x-segmented-control:where([data-size="3"]) {
-  height: var(--space-7);
+  --seg-height: var(--space-7);
   --seg-track-radius: max(var(--radius-3), var(--radius-pill));
   font-size: var(--font-size-3);
   line-height: var(--line-height-3);
@@ -386,7 +391,7 @@
   --seg-track-radius: calc(
     max(var(--radius-4), var(--radius-pill)) + var(--seg-inset)
   );
-  height: calc(48 * var(--x-stacked-unit) + 2 * var(--seg-inset));
+  --seg-height: calc(48 * var(--x-stacked-unit) + 2 * var(--seg-inset));
   /* fits its container; long labels truncate */
   min-width: 0;
 
@@ -443,6 +448,50 @@
       font-size: var(--font-size-1);
       letter-spacing: var(--letter-spacing-2);
     }
+  }
+}
+
+/***************************************************************************************************
+ *                                                                                                 *
+ * VERTICAL — data-orientation="vertical": segments in a column, the indicator slides down         *
+ *                                                                                                 *
+ ***************************************************************************************************/
+
+.x-segmented-control:where([data-orientation="vertical"]) {
+  grid-auto-flow: row;
+  grid-auto-rows: var(--seg-height);
+  height: auto;
+
+  /* the first segment takes the top corners, the last the bottom ones */
+  & > label:where(:first-child) {
+    border-top-right-radius: inherit;
+    border-bottom-left-radius: 0;
+  }
+  & > label:where(:last-child) {
+    border-bottom-left-radius: inherit;
+    border-top-right-radius: 0;
+  }
+  & > label:where(:only-child) {
+    border-radius: inherit;
+  }
+
+  /* separators across, between rows */
+  & > label + label::after {
+    inset: 0 var(--seg-inset) auto;
+    width: auto;
+    height: 1px;
+    margin: -0.5px 0 0;
+  }
+}
+
+@supports (anchor-name: --x) {
+  .x-segmented-control:where([data-orientation="vertical"])::after {
+    top: calc(anchor(--x-seg-active top) + var(--seg-inset));
+    bottom: calc(anchor(--x-seg-active bottom) + var(--seg-inset));
+    inset-inline: var(--seg-inset);
+    transition:
+      top var(--seg-transition-duration) var(--seg-ease),
+      bottom var(--seg-transition-duration) var(--seg-ease);
   }
 }
 

@@ -9,8 +9,7 @@
  * ARIA is author-owned (add role="group"/"toolbar" + a label), exactly like x-segmented-control.    *
  * Children should share the same data-size — heights and radii are size-derived.                    *
  *                                                                                                 *
- * v1: horizontal, attached-only. Authored with logical properties so a future                       *
- * data-orientation="vertical" is an additive flip.                                                 *
+ * data-orientation="vertical": a column, joined top to bottom (VERTICAL).                           *
  *                                                                                                 *
  *   <div class="x-group" role="group" aria-label="Text style">                                     *
  *     <button class="unset x-button" data-variant="outline">Bold</button>                          *
@@ -54,11 +53,13 @@
   --seam-open: -100vmax;
   --seam-start: var(--seam-open);
   --seam-end: var(--seam-open);
+  --seam-top: var(--seam-open);
+  --seam-bottom: var(--seam-open);
   --seam-left: var(--seam-start);
   --seam-right: var(--seam-end);
 
   clip-path: inset(
-    var(--seam-open) var(--seam-right) var(--seam-open) var(--seam-left)
+    var(--seam-top) var(--seam-right) var(--seam-bottom) var(--seam-left)
   );
 }
 
@@ -94,11 +95,11 @@
 
 /* Physical sides from the group's :dir(), not logical props on the child: a child
  * with its own dir="ltr" / dir="auto" would otherwise resolve them the wrong way. */
-.x-group:where(:dir(ltr))
+.x-group:where(:dir(ltr):not([data-orientation="vertical"]))
   > :is(.x-button, .x-text-input, .x-select, .x-toggle):not(:first-child) {
   margin-left: -1px;
 }
-.x-group:where(:dir(rtl))
+.x-group:where(:dir(rtl):not([data-orientation="vertical"]))
   > :is(.x-button, .x-text-input, .x-select, .x-toggle):not(:first-child) {
   margin-right: -1px;
 }
@@ -153,23 +154,23 @@
  * past the flat wrapper edge. */
 
 /* Right corners: face the next control in LTR, the previous one in RTL. */
-.x-group:where(:dir(ltr))
+.x-group:where(:dir(ltr):not([data-orientation="vertical"]))
   > :is(.x-button, .x-text-input, .x-select, .x-toggle):not(:last-child),
-.x-group:where(:dir(rtl))
+.x-group:where(:dir(rtl):not([data-orientation="vertical"]))
   > :is(.x-button, .x-text-input, .x-select, .x-toggle):not(:first-child),
-.x-group:where(:dir(ltr)) > .x-text-input:not(:last-child) > input,
-.x-group:where(:dir(rtl)) > .x-text-input:not(:first-child) > input {
+.x-group:where(:dir(ltr):not([data-orientation="vertical"])) > .x-text-input:not(:last-child) > input,
+.x-group:where(:dir(rtl):not([data-orientation="vertical"])) > .x-text-input:not(:first-child) > input {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
 
 /* Left corners: the mirror. */
-.x-group:where(:dir(ltr))
+.x-group:where(:dir(ltr):not([data-orientation="vertical"]))
   > :is(.x-button, .x-text-input, .x-select, .x-toggle):not(:first-child),
-.x-group:where(:dir(rtl))
+.x-group:where(:dir(rtl):not([data-orientation="vertical"]))
   > :is(.x-button, .x-text-input, .x-select, .x-toggle):not(:last-child),
-.x-group:where(:dir(ltr)) > .x-text-input:not(:first-child) > input,
-.x-group:where(:dir(rtl)) > .x-text-input:not(:last-child) > input {
+.x-group:where(:dir(ltr):not([data-orientation="vertical"])) > .x-text-input:not(:first-child) > input,
+.x-group:where(:dir(rtl):not([data-orientation="vertical"])) > .x-text-input:not(:last-child) > input {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }
@@ -194,6 +195,51 @@
 
 /***************************************************************************************************
  *                                                                                                 *
+ * VERTICAL — data-orientation="vertical": a column. Seams and corners run top to bottom, the same  *
+ * in either direction. Kept at the horizontal rules' specificity, so MATERIAL still wins by order. *
+ *                                                                                                 *
+ ***************************************************************************************************/
+
+.x-group:where([data-orientation="vertical"]) {
+  flex-direction: column;
+}
+
+/* the seam runs top to bottom: start is the top edge, end the bottom one */
+.x-group:where([data-orientation="vertical"]) > :is(.x-button, .x-text-input, .x-select, .x-toggle) {
+  --seam-top: var(--seam-start);
+  --seam-bottom: var(--seam-end);
+  --seam-left: var(--seam-open);
+  --seam-right: var(--seam-open);
+}
+
+.x-group:where([data-orientation="vertical"])
+  > :is(.x-button, .x-text-input, .x-select, .x-toggle):not(:first-child) {
+  margin-top: -1px;
+}
+
+.x-group:where([data-orientation="vertical"])
+  > :is(.x-button, .x-text-input, .x-select, .x-toggle):not(:last-child),
+.x-group:where([data-orientation="vertical"]) > .x-text-input:not(:last-child) > input {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.x-group:where([data-orientation="vertical"])
+  > :is(.x-button, .x-text-input, .x-select, .x-toggle):not(:first-child),
+.x-group:where([data-orientation="vertical"]) > .x-text-input:not(:first-child) > input {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.x-group:where([data-orientation="vertical"])
+  > .x-button[data-variant="solid"]
+  + .x-button[data-variant="solid"] {
+  box-shadow: inset 0 1px 0 0
+    color-mix(in srgb, var(--accent-contrast) 20%, transparent);
+}
+
+/***************************************************************************************************
+ *                                                                                                 *
  * MATERIAL — data-variant="material": a floating capsule (floating toolbars). Children sit apart   *
  * on a material background instead of joining. Any size: a size-N child plus 4px padding, corners *
  * concentric (the child's size radius + 4px). A text input or segmented control inside uses the   *
@@ -212,6 +258,25 @@
   background-color: var(--color-material, var(--color-surface));
   backdrop-filter: var(--backdrop-filter-material, none);
   box-shadow: var(--shadow-3);
+}
+
+/* a column of controls, one width */
+.x-group[data-variant="material"]:where([data-orientation="vertical"]) {
+  align-items: stretch;
+}
+
+/* stacked-icon controls in a column: as much room above the first highlight and below the last
+   caption as beside the highlight (56 − 36 = 2 × 10 units), so a pill's end is concentric with it;
+   8 units between items, so a caption stays closer to its icon than to the next */
+.x-group[data-variant="material"]:where([data-orientation="vertical"])
+  > :is(.x-button, .x-toggle)[data-layout="stacked-icon"] {
+  margin-block-start: calc(8 * var(--x-stacked-unit));
+  &:first-child {
+    margin-block-start: calc(10 * var(--x-stacked-unit));
+  }
+  &:last-child {
+    margin-block-end: calc(10 * var(--x-stacked-unit));
+  }
 }
 
 .x-group[data-variant="material"]:has(> [data-size="1"]) {
@@ -270,5 +335,11 @@
   /* Nothing overlaps here, so the seam clip would eat a real border. */
   .x-group > :is(.x-button, .x-text-input, .x-select, .x-toggle) {
     clip-path: none;
+  }
+  .x-group:where([data-orientation="vertical"])
+    > :is(.x-button, .x-text-input, .x-select, .x-toggle):not(:first-child) {
+    margin-top: 0;
+    border-inline-start: 0;
+    border-top: 1px solid ButtonText;
   }
 }

@@ -1,7 +1,7 @@
 import { reactive } from "@/signals";
 
 /** Which point of a box sits on an area's line: 0 its start edge, 1 its end
- * edge, anything between — CSS's `0%`…`100%`, SwiftUI's `UnitPoint`. */
+ * edge, anything between — as CSS's `0%`…`100%`. */
 export type Align = number;
 export const Align = { start: 0, center: 0.5, end: 1 } as const;
 

@@ -47,7 +47,7 @@ A bar sizes itself from its own attributes, frame or not. The frame is what rece
 
 | Attribute *(on `.x-toolbar`)* | Values |
 | --- | --- |
-| `data-position` | `top` *(default)*, `bottom` |
+| `data-position` | `top` *(default)*, `bottom`, `start`, `end` (see [Side rail](#side-rail)) |
 | `data-variant` | `surface` *(default)*, `clean`, `soft` |
 | `data-size` | `1`, `2` *(default)*, `3`, `4` — the `data-size` of the controls it holds (see [Sizing](#sizing)) |
 | `data-reveal` | `always` — the background, and a bar title under a large title, show from the start instead of fading in. `none` — never revealed: no background or hairline, and no bar title under a large title |
@@ -65,8 +65,8 @@ A bar sizes itself from its own attributes, frame or not. The frame is what rece
 
 | Token *(on `.x-toolbar`)* | Default |
 | --- | --- |
-| `--toolbar-button-gap` | `--space-2` — between items in a region |
-| `--toolbar-region-gap` | `--space-2` — between regions |
+| `--toolbar-button-gap` | `--space-2` — between items in a region (a rail: `--space-4`) |
+| `--toolbar-region-gap` | `--space-2` — between regions (a rail: `--space-5`) |
 | `--toolbar-edge-blur` | `8px` — soft only; `0` keeps the tint |
 
 ## Regions
@@ -134,6 +134,29 @@ In browsers without scroll-driven animations (Firefox), a page whose script neve
 Add `data-position="bottom"` and make the bar the last child of the frame. It shows its background and hairline while content is below it, and clears over the last few pixels of scroll. When nothing scrolls, it stays clear. Browsers without scroll-driven animations always show the background; `data-reveal="always"` does that everywhere. It keeps focused elements above it. With short content the frame becomes a column, so the bar still sits at the bottom. For page scroll, give the frame `min-block-size: 100dvh`.
 
 The bar's height is a minimum: taller content, such as a [stacked segmented control](/ui/segmented-control#icons) used as a tab bar, grows it. A stacked [button](/ui/button#icon-and-label) or [toggle](/ui/toggle#stacked) counts too. In clean and soft bars, controls sit 16px from the bottom edge, the same as from the sides.
+
+## Side rail
+
+Add `data-position="start"` or `data-position="end"`. The page lays the rail out: in a flex or grid row it stretches to the row's height, so the rail is as tall as whatever holds it, a page, a card or a pane. The content beside it scrolls, not the rail, and can be an `x-frame` with its own bars.
+
+```html
+<div style="display: flex; block-size: 100dvh">
+  <nav class="x-toolbar" data-position="start" aria-label="Main">
+    <div>…items…</div>
+    <div>…settings, account…</div>
+  </nav>
+  <div class="x-frame" style="flex: 1; min-inline-size: 0; overflow: auto">
+    <header class="x-toolbar"><span data-title>Orders</span></header>
+    <div>…</div>
+  </div>
+</div>
+```
+
+Regions stack instead of sitting in a row: the first at the top, a middle one under it, the last at the bottom. Items in a region stack 16px apart and take the rail's width; regions are at least 24px apart. The first and last rows are a bar's row at a bar's distance from the edge, so their controls line up with a bar's beside them. Nothing scrolls under a rail, so its background and hairline show from the start; `data-reveal="none"` removes them. `clean` has no background or hairline, and so does `soft`: with nothing under the rail, there is nothing for its edge to blur. In both, each region can be a material capsule (`<div class="x-group" data-variant="material" data-orientation="vertical">`), 16px from the rail's sides. A rail shorter than its items scrolls them. Start and end follow the writing direction, and the rail keeps clear of a safe area on its screen edge.
+
+A top bar can also span the width above the rail, for a tool rail: put the bar and the row in a column. Nothing scrolls under that bar either, so give it `data-reveal="always"`.
+
+A rail doesn't turn into a bottom bar on a narrow screen. Render both and hide one per breakpoint.
 
 ## In a dialog
 

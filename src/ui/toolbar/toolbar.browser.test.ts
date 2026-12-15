@@ -321,6 +321,153 @@ describe("x-toolbar data-position=bottom", () => {
   });
 });
 
+describe("x-toolbar data-position=start | end", () => {
+  const item = (label: string) =>
+    `<a class="unset x-button" data-layout="stacked-icon" data-size="2" data-variant="borderless" href="#"><svg viewBox="0 0 24 24"></svg><span>${label}</span></a>`;
+  const rail = (position = "start", attrs = "") =>
+    `<nav class="x-toolbar" data-position="${position}" ${attrs}><div data-start>${item("Logo")}</div><div data-middle>${item("Home")}${item("Orders")}</div><div data-end>${item("Settings")}</div></nav>`;
+  const content = `<div class="x-frame" data-content style="flex: 1; min-inline-size: 0; overflow: auto"><header class="x-toolbar"><span data-title>Orders</span></header>${rows()}</div>`;
+
+  /** The page's layout: a flex row of `height` holding the rail and a content column. */
+  const page = (html: string, height = 560, dir = "ltr") => {
+    const el = mount(html);
+    el.className = "";
+    el.style.cssText = `display: flex; block-size: ${height}px; inline-size: 600px`;
+    el.dir = dir;
+    return el;
+  };
+
+  it("is as tall as the row it's in, not the screen", () => {
+    for (const height of [560, 320]) {
+      const el = page(`${rail()}${content}`, height);
+      expect(box(q(el, "nav")).height).toBe(height);
+      host!.remove();
+    }
+  });
+
+  it("stacks its regions: start at the top, middle under it, end at the bottom", () => {
+    const el = page(`${rail()}${content}`);
+    const nav = box(q(el, "nav"));
+
+    expect(box(q(el, "[data-start]")).top).toBe(nav.top + 12);
+    expect(box(q(el, "[data-middle]")).top).toBe(box(q(el, "[data-start]")).bottom + 24);
+    expect(box(q(el, "[data-end]")).bottom).toBe(nav.bottom - 12);
+  });
+
+  it("stacks the items of a region 16 apart, each the rail's width less its 8px padding", () => {
+    const el = page(`${rail()}${content}`);
+    const [home, orders] = q(el, "[data-middle]").children;
+
+    expect(box(orders!).top - box(home!).bottom).toBe(16);
+    expect(box(home!).width).toBe(box(q(el, "nav")).width - 16);
+  });
+
+  it("sits beside the content, which scrolls in its own column while the rail stays", () => {
+    const el = page(`${rail()}${content}`);
+    const column = q(el, "[data-content]");
+    column.scrollTop = 300;
+
+    expect(box(column).left).toBe(box(q(el, "nav")).right);
+    expect(box(column).right).toBe(box(el).right);
+    expect(box(q(el, "nav")).top).toBe(box(el).top);
+  });
+
+  it("end: after the content, at the inline end", () => {
+    const el = page(`${content}${rail("end")}`);
+
+    expect(box(q(el, "nav")).right).toBe(box(el).right);
+    expect(box(q(el, "[data-content]")).right).toBe(box(q(el, "nav")).left);
+  });
+
+  it("right to left: start is on the right", () => {
+    const el = page(`${rail()}${content}`, 560, "rtl");
+
+    expect(box(q(el, "nav")).right).toBe(box(el).right);
+  });
+
+  it("shows its background from the start, with a hairline on the content side", async () => {
+    const el = page(`${rail()}${content}${rail("end")}`);
+    const [start, end] = el.querySelectorAll("nav");
+    await new Promise((r) => requestAnimationFrame(r));
+
+    expect(opacity(start!, "::before")).toBe(1);
+    expect(getComputedStyle(start!, "::before").borderRightWidth).toBe("1px");
+    expect(getComputedStyle(end!, "::before").borderLeftWidth).toBe("1px");
+  });
+
+  it("lines its controls up with the top bar's beside it, in every variant", () => {
+    for (const variant of ["surface", "clean", "soft"]) {
+      const back = `<button class="unset x-button" data-variant="${variant === "surface" ? "text" : "borderless"}" data-size="2" data-back data-icon aria-label="Back"><svg viewBox="0 0 24 24"></svg></button>`;
+      const region = variant === "surface" ? `<div>${back}</div>` : `<div class="x-group" data-variant="material">${back}</div>`;
+      const el = page(
+        `<nav class="x-toolbar" data-position="start" data-variant="${variant}">${region}</nav><div class="x-frame" style="flex: 1"><header class="x-toolbar" data-variant="${variant}">${region}<span data-title>Title</span><div></div></header>${rows()}</div>`,
+      );
+      const [inRail, inBar] = el.querySelectorAll("button");
+
+      expect(box(inRail!).top).toBe(box(inBar!).top);
+      host!.remove();
+    }
+  });
+
+  it("clean and soft: no background or hairline (nothing scrolls under a rail to blur)", () => {
+    for (const variant of ["clean", "soft"]) {
+      const el = page(`${rail("start", `data-variant="${variant}"`)}${content}`);
+      expect(getComputedStyle(q(el, "nav"), "::before").content).toBe("none");
+      host!.remove();
+    }
+  });
+
+  it("clean / soft: a capsule 16 from both sides, its controls stacked across it", () => {
+    for (const variant of ["clean", "soft"]) {
+      const el = page(
+        `<nav class="x-toolbar" data-position="start" data-variant="${variant}"><div class="x-group" data-variant="material" data-orientation="vertical">${item("Home")}${item("Orders")}</div></nav>${content}`,
+      );
+      const nav = box(q(el, "nav"));
+      const capsule = box(q(el, ".x-group"));
+      const [home, orders] = q(el, ".x-group").children;
+
+      expect(capsule.left - nav.left).toBe(16);
+      expect(nav.right - capsule.right).toBe(16);
+      expect(box(home!).left - capsule.left).toBe(4);
+      expect(box(home!).width).toBe(capsule.width - 8);
+      expect(box(orders!).top - box(home!).bottom).toBe(8);
+      // the first highlight as far from the capsule's top as from its sides (concentric in a pill)
+      const highlight = box(home!.querySelector("svg")!);
+      expect(highlight.top - capsule.top).toBe(highlight.left - capsule.left);
+      expect(capsule.bottom - box(orders!).bottom).toBe(highlight.left - capsule.left);
+      host!.remove();
+    }
+  });
+
+  it("data-reveal=none: no background", () => {
+    const el = page(`${rail("start", `data-reveal="none"`)}${content}`);
+
+    expect(opacity(q(el, "nav"), "::before")).toBe(0);
+  });
+
+  it("is not a top bar: no bar height, and no scroll padding on a frame holding it", () => {
+    const el = page(`${rail()}${content}`);
+    el.className = "x-frame";
+
+    expect(getComputedStyle(el).scrollPaddingTop).toBe("auto");
+    expect(getComputedStyle(q(el, "[data-content]")).scrollPaddingTop).toBe("56px");
+  });
+
+  it("scrolls its own items in a frame shorter than them", () => {
+    const el = page(`${rail()}${content}`, 160);
+    const nav = q(el, "nav");
+
+    expect(box(nav).height).toBe(160);
+    expect(nav.scrollHeight).toBeGreaterThan(nav.clientHeight);
+  });
+
+  it("keeps a button placed straight in the rail laid out as a button", () => {
+    const el = page(`<nav class="x-toolbar" data-position="start">${button("Back")}</nav>${content}`);
+
+    expect(getComputedStyle(q(el, "nav > .x-button")).flexDirection).toBe("row");
+  });
+});
+
 describe("x-toolbar outside a frame", () => {
   // A bar sizes itself from its own attributes; only the scroll padding needs a frame.
   const cases = [

@@ -170,6 +170,66 @@ export const ToggleRow: Story = {
 };
 
 // busy backdrop: material's translucency and blur only show over something behind it
+/** data-orientation="vertical": joined top to bottom; a material capsule stacks its controls, one width. */
+export const Vertical: Story = {
+  render: (args) => (
+    <div style="display: flex; gap: 24px; align-items: start">
+      <div class:x-group data-orientation="vertical" role="group" aria-label="Zoom">
+        {(
+          [
+            ["Zoom in", "add"],
+            ["Zoom out", "remove"],
+          ] as const
+        ).map(([label, name]) => (
+          <button
+            class:unset
+            class:x-button
+            data-variant="outline"
+            data-size={args.size}
+            data-icon=""
+            aria-label={label}
+          >
+            <Icon name={name} />
+          </button>
+        ))}
+      </div>
+      <div class:x-group data-orientation="vertical" role="group" aria-label="Text style">
+        {["Bold", "Italic", "Underline"].map((label) => (
+          <button class:unset class:x-button data-variant="outline" data-size={args.size}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div
+        class:x-group
+        data-orientation="vertical"
+        data-variant="material"
+        role="group"
+        aria-label="Actions"
+      >
+        {(
+          [
+            ["Share", "share"],
+            ["Edit", "edit"],
+            ["Delete", "delete"],
+          ] as const
+        ).map(([label, name]) => (
+          <button
+            class:unset
+            class:x-button
+            data-variant="borderless"
+            data-size={args.size}
+            data-icon=""
+            aria-label={label}
+          >
+            <Icon name={name} />
+          </button>
+        ))}
+      </div>
+    </div>
+  ),
+};
+
 const BACKDROP =
   "padding: 24px; border-radius: 12px; background: repeating-linear-gradient(45deg, oklch(0.78 0.14 25) 0 14px, oklch(0.86 0.1 200) 14px 28px)";
 

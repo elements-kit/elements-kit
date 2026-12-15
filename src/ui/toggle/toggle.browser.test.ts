@@ -88,7 +88,7 @@ describe("x-toggle data-layout=stacked", () => {
 });
 
 describe("x-toggle data-layout=stacked-icon", () => {
-  it("has no padding: a 36px square highlight, 4px gap, 16px label at size 2", () => {
+  it("has no padding: a 36px square highlight, the 16px label 2px under it, at size 2", () => {
     const t = toggle(`data-variant="borderless" data-size="2" data-layout="stacked-icon"`, "Flag", true);
     const icon = box(t.querySelector("svg")!);
     const label = box(t.querySelector("span")!);
@@ -97,8 +97,8 @@ describe("x-toggle data-layout=stacked-icon", () => {
     expect(icon.width).toBe(36);
     expect(icon.height).toBe(36);
     expect(icon.top).toBe(box(t).top);
-    expect(label.top - icon.bottom).toBe(4);
-    expect(box(t).height).toBe(56);
+    expect(label.top - icon.bottom).toBe(2);
+    expect(box(t).height).toBe(54);
     expect(box(t).width).toBe(56);
   });
 

@@ -131,7 +131,7 @@ describe("x-button data-layout=stacked", () => {
 describe("x-button data-layout=stacked-icon", () => {
   const clear = "rgba(0, 0, 0, 0)";
 
-  it("has no padding: a 36px square highlight, 4px gap, 16px label, 56px square at size 2", () => {
+  it("has no padding: a 36px square highlight, the 16px label 2px under it, 56 × 54 at size 2", () => {
     const button = mount(`data-variant="soft" data-size="2" data-layout="stacked-icon"`, "Share");
     const { outer, icon, label, style } = parts(button);
 
@@ -139,8 +139,8 @@ describe("x-button data-layout=stacked-icon", () => {
     expect(icon.width).toBe(36);
     expect(icon.height).toBe(36);
     expect(icon.top).toBe(outer.top);
-    expect(label.top - icon.bottom).toBe(4);
-    expect(outer.height).toBe(56);
+    expect(label.top - icon.bottom).toBe(2);
+    expect(outer.height).toBe(54);
     expect(outer.width).toBe(56);
   });
 

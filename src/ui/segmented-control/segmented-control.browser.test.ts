@@ -107,6 +107,63 @@ describe("x-segmented-control data-layout=stacked", () => {
   });
 });
 
+describe("x-segmented-control data-orientation=vertical", () => {
+  const labels = ["List", "Grid", "Board"];
+  const check = (control: Element, i: number) => {
+    control.querySelectorAll("input")[i]!.checked = true;
+  };
+
+  it("stacks the segments in one column, each the size's height and the control's width", () => {
+    const control = mount(`data-size="2" data-orientation="vertical"`, labels);
+    const segments = [...control.querySelectorAll("label")].map(box);
+
+    expect(box(control).height).toBe(3 * 32);
+    for (const [i, segment] of segments.entries()) {
+      expect(segment.height).toBe(32);
+      expect(segment.left).toBe(box(control).left);
+      expect(segment.width).toBe(box(control).width);
+      if (i) expect(segment.top).toBe(segments[i - 1]!.bottom);
+    }
+  });
+
+  it("slides the indicator down to the checked segment, inset like across", () => {
+    const control = mount(`data-size="2" data-orientation="vertical"`, labels);
+    check(control, 2);
+    const slider = getComputedStyle(control, "::after");
+    const third = box(control.querySelectorAll("label")[2]!);
+
+    expect(parseFloat(slider.top)).toBe(third.top - box(control).top + 1);
+    expect(parseFloat(slider.bottom)).toBe(1);
+    expect([slider.left, slider.right]).toEqual(["1px", "1px"]);
+  });
+
+  it("draws the separators across, between rows", () => {
+    const control = mount(`data-size="2" data-orientation="vertical"`, labels);
+    const hairline = getComputedStyle(control.querySelectorAll("label")[1]!, "::after");
+
+    expect(hairline.height).toBe("1px");
+    expect(parseFloat(hairline.width)).toBeCloseTo(box(control).width - 2, 1);
+  });
+
+  it("rounds the first segment's top corners and the last's bottom ones", () => {
+    const control = mount(`data-size="2" data-orientation="vertical" data-radius="large"`, labels);
+    const [first, , last] = [...control.querySelectorAll("label")].map((l) => getComputedStyle(l));
+
+    expect(first!.borderTopLeftRadius).not.toBe("0px");
+    expect(first!.borderTopRightRadius).not.toBe("0px");
+    expect([first!.borderBottomLeftRadius, first!.borderBottomRightRadius]).toEqual(["0px", "0px"]);
+    expect([last!.borderTopLeftRadius, last!.borderTopRightRadius]).toEqual(["0px", "0px"]);
+    expect(last!.borderBottomRightRadius).not.toBe("0px");
+  });
+
+  it("stacked: each row a stacked segment's height", () => {
+    const control = mount(`data-size="2" data-layout="stacked" data-orientation="vertical"`, labels);
+
+    expect(box(control).height).toBe(3 * 52);
+    for (const segment of control.querySelectorAll("label")) expect(box(segment).height).toBe(52);
+  });
+});
+
 describe("x-segmented-control state", () => {
   it("colors the checked segment and hides the slider without a selection", () => {
     const control = mount(`data-size="2"`);
