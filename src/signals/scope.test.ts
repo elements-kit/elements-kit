@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { effect, onCleanup, signal } from "./index";
+import { effect, flush, onCleanup, signal } from "./index";
 import { scope } from "./scope";
 
 describe("scope", () => {
@@ -20,10 +20,12 @@ describe("scope", () => {
 
     expect(seen).toEqual([0]);
     count(1);
+    flush();
     expect(seen).toEqual([0, 1]);
 
     stop();
     count(2);
+    flush();
     expect(seen).toEqual([0, 1]);
   });
 

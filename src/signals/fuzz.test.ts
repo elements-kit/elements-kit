@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { batch, computed, effect, signal, untracked } from "./lib";
+import { batch, computed, effect, flush, signal, untracked } from "./index";
 
 // Random graphs with fixed seeds, checked against a from-scratch oracle:
 // - coherence: no reader sees a torn view;
@@ -158,6 +158,8 @@ function runCase(seed: number, mode: Mode) {
     };
     if (batched) batch(doWrites);
     else doWrites();
+    // Effects run on a microtask; flush runs them now.
+    flush();
     expect(errors, ctx).toEqual([]);
     // No extra runs; effects run exactly when a read value changed (progress + equality cut-off).
     for (let k = 0; k < eRuns.length; k++) {
@@ -473,6 +475,8 @@ function runWriteCase(
     let threw = false;
     try {
       call();
+      // Effects run on a microtask; flush runs them now.
+      flush();
     } catch (e) {
       threw = true;
       caught = e;

@@ -10,7 +10,7 @@
 | Path | Role |
 |------|------|
 | [src/index.ts](src/index.ts) | Root barrel — `For`, re-exports |
-| [src/signals/](src/signals/) | `signal`, `computed`, `effect`, `effectScope`, `batch`, `untracked`, `trigger`, `onCleanup`, `@reactive` |
+| [src/signals/](src/signals/) | `signal`, `computed`, `effect`, `effectScope`, `batch`, `flush`, `untracked`, `trigger`, `onCleanup`, `errorBoundary`, `resetHalt`, `getOwner`, `runWithOwner`, `@reactive`. `system.ts` + `lib.ts` are the engine; kit code goes in `index.ts` / `mode.ts` |
 | [src/jsx-runtime/](src/jsx-runtime/) | JSX factory, `createElement`, `For`, slots, fragments |
 | [src/attributes.ts](src/attributes.ts) | `@attributes` decorator |
 | [src/slot.ts](src/slot.ts) | `Slot` class |
@@ -32,6 +32,8 @@
 - **Naming**: `createX` for factories, verbs for listeners (`on`, `onClickOutside`), imperatives for triggers (`retry`, `async`, `promise`, `navigate`), pre-instantiated singletons for page state (`online`, `windowFocused`, `activeElement`, `currentLocation`). One primary export per module; filename = primary export.
 - **Reactive children in JSX**: `{() => count()}` or pass the signal — never `{count()}`. ([ARCHITECTURE §4](ARCHITECTURE.md))
 - **`onCleanup`**: works in `effect` / `effectScope` / `computed`. Any depth. ([ARCHITECTURE §3, §6](ARCHITECTURE.md))
+- **Effects are queued**: a write re-runs effects on a microtask. Call `flush()` before reading what an effect produces — in tests too. ([ARCHITECTURE §3](ARCHITECTURE.md))
+- **Detach with `runWithOwner(undefined, …)`**: `untracked` keeps the owner, so it does not detach a scope or a computed.
 - **`Disposable`**: on struct returns only. Never on raw `Signal` / `Computed`. ([ARCHITECTURE §6](ARCHITECTURE.md))
 - **Factory assumes a scope**. Cleanup routes through `onCleanup`.
 - **Utility-to-utility deps**: import only foundation modules — `event-listener` (`on`), `event-driven` (`fromEvent` / `sync`), `resize-observer`, `intersection-observer`, `mutation-observer`. No cycles. Update [dep graph](src/utilities/README.md) on add.

@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { effect, effectScope, isReactive, signal } from "@/signals/index.ts";
+import {
+  effect,
+  effectScope,
+  flush,
+  isReactive,
+  signal,
+} from "@/signals/index.ts";
 import { createElementRect, type ElementRect } from "./element-rect.ts";
 
 const live: Array<() => void> = [];
@@ -81,6 +87,7 @@ describe("createElementRect", () => {
 
     gbcr.mockReturnValue(box(5, 15, 200, 80));
     ro.fire([{ target: el }]);
+    flush();
 
     expect(seen).toEqual({ x: 5, y: 15, width: 200, height: 80 });
   });
@@ -97,6 +104,7 @@ describe("createElementRect", () => {
         borderBoxSize: [{ inlineSize: 100, blockSize: 50 }] as unknown as readonly ResizeObserverSize[],
       },
     ]);
+    flush();
 
     expect(seen).toEqual({ x: 10, y: 20, width: 100, height: 50 });
   });
@@ -108,6 +116,7 @@ describe("createElementRect", () => {
     // The element moves without changing size — ResizeObserver stays silent.
     gbcr.mockReturnValue(box(30, 50));
     window.dispatchEvent(new Event("resize"));
+    flush();
 
     expect(seen.x).toBe(30);
   });
@@ -122,6 +131,7 @@ describe("createElementRect", () => {
     gbcr.mockReturnValue(box(0, 40));
     // `scroll` does not bubble; a capture-phase listener on window still sees it.
     scroller.dispatchEvent(new Event("scroll"));
+    flush();
 
     expect(seen.y).toBe(40);
   });
@@ -132,6 +142,7 @@ describe("createElementRect", () => {
 
     gbcr.mockReturnValue(box(0, 40));
     document.dispatchEvent(new Event("scroll"));
+    flush();
 
     expect(seen.y).toBe(40);
   });
@@ -160,6 +171,7 @@ describe("createElementRect", () => {
 
     gbcr.mockReturnValue(box(0, 40));
     scroller.dispatchEvent(new Event("scroll"));
+    flush();
 
     expect(seen.y).toBe(40);
   });
@@ -189,6 +201,7 @@ describe("createElementRect", () => {
     expect(seen).toEqual({ x: 1, y: 2, width: 3, height: 4 });
 
     target(b);
+    flush();
 
     expect(seen).toEqual({ x: 10, y: 20, width: 30, height: 40 });
   });
@@ -200,6 +213,7 @@ describe("createElementRect", () => {
     expect(ro.created).toBe(1);
 
     target(document.createElement("div"));
+    flush();
 
     expect(ro.created).toBe(2);
     expect(ro.disconnects).toEqual([0]);
@@ -277,6 +291,7 @@ describe("createElementRect: dispose", () => {
     rect[Symbol.dispose]();
     gbcr.mockReturnValue(box(30, 50));
     window.dispatchEvent(new Event("resize"));
+    flush();
 
     expect(seen.x).toBe(100);
     expect(rect.x()).toBe(100);

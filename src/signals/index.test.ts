@@ -15,12 +15,14 @@
  *  - edge cases: double stop, cleanup re-registration, self-write re-runs
  */
 
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   signal,
   computed,
   effect,
   effectScope,
+  flush,
+  resetHalt,
   onCleanup,
   batch,
   untracked,
@@ -29,10 +31,19 @@ import {
   isComputed,
   isEffect,
   isEffectScope,
-  getActiveSub,
-  getBatchDepth,
   EFFECT,
-} from "./lib";
+} from "./index";
+import { getActiveSub, getBatchDepth } from "./lib";
+
+// A test that halts the engine must not poison the next one.
+afterEach(() => {
+  resetHalt();
+  try {
+    flush();
+  } catch {
+    // a leftover throwing effect must not fail the hook
+  }
+});
 
 // ---------------------------------------------------------------------------
 // signal
@@ -82,6 +93,7 @@ describe("signal", () => {
     a.mockClear();
     b.mockClear();
     s(1);
+    flush();
     expect(a).toHaveBeenCalledTimes(1);
     expect(b).toHaveBeenCalledTimes(1);
   });
@@ -182,6 +194,7 @@ describe("effect", () => {
     });
     spy.mockClear();
     s(1);
+    flush();
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
@@ -210,12 +223,15 @@ describe("effect", () => {
 
     spy.mockClear();
     cond(false); // now tracks b, not a
+    flush();
     spy.mockClear();
 
     a("A"); // must NOT re-run effect (a is no longer tracked)
+    flush();
     expect(spy).not.toHaveBeenCalled();
 
     b("B"); // MUST re-run effect
+    flush();
     expect(spy).toHaveBeenCalledWith("B");
   });
 
@@ -253,6 +269,7 @@ describe("onCleanup", () => {
 
     order.length = 0; // discard initial run
     s(1);
+    flush();
     // cleanup must happen before the new run
     expect(order).toEqual(["cleanup", "run"]);
   });
@@ -347,7 +364,9 @@ describe("onCleanup", () => {
     });
 
     s(1); // re-run: cleanup from run 1 fires, run 2 registers new cleanup
+    flush();
     s(2); // re-run: cleanup from run 2 fires
+    flush();
     stop(); // cleanup from run 3 fires
 
     // cleanup should have been called once per completed run (3 times total)
@@ -422,7 +441,7 @@ describe("onCleanup", () => {
     expect(outerSpy).not.toHaveBeenCalled();
   });
 
-  it("all onCleanup registrations within a single run are called in order", () => {
+  it("all onCleanup registrations within a single run are called newest first", () => {
     const order: number[] = [];
     const value = signal(0);
     const stop = effect(() => {
@@ -432,8 +451,9 @@ describe("onCleanup", () => {
       value(); // dependency to prevent no-op effect
     });
     value(1);
+    flush();
     stop();
-    expect(order).toEqual([1, 2, 3, 1, 2, 3]);
+    expect(order).toEqual([3, 2, 1, 3, 2, 1]);
   });
 });
 
@@ -488,6 +508,7 @@ describe("effectScope", () => {
 
     outerSpy.mockClear();
     s(1); // outer effect must still react
+    flush();
     expect(outerSpy).toHaveBeenCalledTimes(1);
   });
 
@@ -527,6 +548,7 @@ describe("batch", () => {
       a(1);
       b(2);
     });
+    flush();
 
     expect(spy).toHaveBeenCalledTimes(1);
   });
@@ -548,6 +570,7 @@ describe("batch", () => {
       });
       expect(spy).not.toHaveBeenCalled(); // still inside outer batch
     });
+    flush();
 
     expect(spy).toHaveBeenCalledTimes(1);
   });
@@ -623,6 +646,7 @@ describe("trigger", () => {
 
     arr.push(4);
     trigger(() => s()); // notify without value change
+    flush();
 
     expect(spy).toHaveBeenCalledTimes(1);
     expect(s()).toBe(arr); // same reference
@@ -689,7 +713,8 @@ describe("edge cases", () => {
         s(val + 1);
       }
     });
-    // It re-runs after each own write until the value settles.
+    // Each self-write queues a re-run; flush drains them until the value settles.
+    flush();
     expect(spy.mock.calls).toEqual([[0], [1], [2], [3]]);
   });
 
@@ -703,6 +728,7 @@ describe("edge cases", () => {
 
     results.length = 0;
     s(5);
+    flush();
 
     expect(results).toEqual([10, 10]);
   });
@@ -730,6 +756,7 @@ describe("edge cases", () => {
 
     stopA(); // only scope A's effect stops
     s(1);
+    flush();
 
     expect(spyA).not.toHaveBeenCalled();
     expect(spyB).toHaveBeenCalledTimes(1);
@@ -799,7 +826,7 @@ describe("onCleanup in computed", () => {
     expect(cleanupSpy).not.toHaveBeenCalled();
   });
 
-  it("fires all registered cleanups in order", () => {
+  it("fires all registered cleanups newest first", () => {
     const s = signal(0);
     const order: number[] = [];
     const c = computed(() => {
@@ -811,8 +838,9 @@ describe("onCleanup in computed", () => {
 
     c();
     s(1);
+    flush();
     c();
-    expect(order).toEqual([1, 2, 3]);
+    expect(order).toEqual([3, 2, 1]);
   });
 
   it("onCleanup inside computed nested inside effect uses correct owner", () => {
@@ -831,6 +859,7 @@ describe("onCleanup in computed", () => {
     });
 
     s(1); // triggers both effect and computed re-run
+    flush();
 
     // computed cleanup should have fired (re-evaluated), effect cleanup too
     expect(computedCleanup).toHaveBeenCalledTimes(1);
@@ -839,7 +868,7 @@ describe("onCleanup in computed", () => {
     stop();
   });
 
-  it("cleanup that throws propagates the error (same as effect)", () => {
+  it("cleanup that throws is thrown from the next flush", () => {
     const s = signal(0);
     const afterCleanup = vi.fn();
     const c = computed(() => {
@@ -852,9 +881,11 @@ describe("onCleanup in computed", () => {
 
     c(); // initial read — registers cleanup, afterCleanup called once
     s(1); // dirty
-    // re-read triggers cleanup first; cleanup throws before getter runs
-    expect(() => c()).toThrow("cleanup error");
-    expect(afterCleanup).toHaveBeenCalledTimes(1);
+    // re-read runs the cleanup first; its error is kept, the getter still runs
+    expect(() => c()).not.toThrow();
+    expect(afterCleanup).toHaveBeenCalledTimes(2);
+    // the kept error is thrown by the next flush
+    expect(() => flush()).toThrow("cleanup error");
   });
 
   it("onCleanup called outside any context is a no-op", () => {
@@ -878,8 +909,10 @@ describe("onCleanup in computed", () => {
 
     effectRuns.mockClear();
     s(1);
+    flush();
     c(); // re-evaluate computed, cleanup reads tracker
     tracker(1); // should NOT re-run effect (tracker not a dep)
+    flush();
     expect(effectRuns).toHaveBeenCalledTimes(1); // only from s(1), not tracker(1)
 
     stop();
@@ -966,6 +999,7 @@ describe("onCleanup in computed", () => {
       c();
     }); // C re-evaluates → registers cleanup-0 again
     s(1); // re-evaluates → cleanup-0 fires (Point 1), registers cleanup-1
+    flush();
     expect(log).toEqual(["cleanup-0", "cleanup-0"]);
 
     stop2(); // last subscriber gone → cleanup-1 fires
@@ -1058,11 +1092,16 @@ describe("onCleanup in computed", () => {
       c();
     }); // eval 2 → val=0 again (dirty re-eval)
     s(1); // eval 3 → val=1, cleanup val=0 fires (Point 1)
+    flush();
     s(2); // eval 4 → val=2, cleanup val=1 fires (Point 2)
+    flush();
     stop2(); // unwatched → cleanup val=2
     s(3); // no subscribers → no eval, no cleanup
+    flush();
     s(4); // no subscribers → no eval, no cleanup
+    flush();
     s(5); // no subscribers → no eval, no cleanup
+    flush();
 
     expect(evals).toEqual([0, 0, 1, 2]); // 4 evaluations (including dirty re-eval)
     expect(cleanups).toEqual([0, 0, 1, 2]); // 4 cleanups — exactly 1:1
@@ -1075,6 +1114,7 @@ describe("onCleanup in computed", () => {
     expect(cleanups).toEqual([0, 0, 1, 2]); // 4 cleanups so far
 
     s(6); // eval 5 → val=6, cleanup val=5 fires
+    flush();
 
     expect(evals).toEqual([0, 0, 1, 2, 5, 6]); // 6 evaluations
     expect(cleanups).toEqual([0, 0, 1, 2, 5]); // 5 cleanups so far
@@ -1091,7 +1131,7 @@ describe("onCleanup in computed", () => {
 // ---------------------------------------------------------------------------
 
 describe("enterprise: error propagation", () => {
-  it("when an effect throws, remaining queued effects are marked Recursed and retry on next flush", () => {
+  it("when an effect throws on a re-run, the engine halts; resetHalt drops queued effects, which run on their next change", () => {
     const s = signal(0);
     const ran = vi.fn();
     let shouldThrow = false;
@@ -1110,12 +1150,15 @@ describe("enterprise: error propagation", () => {
 
     ran.mockClear();
     shouldThrow = true;
-    // Throwing effect aborts flush; sibling is marked Recursed (not run yet)
-    expect(() => s(1)).toThrow("boom");
+    // The write succeeds; the error comes from flush and the sibling does not run (halted)
+    s(1);
+    expect(() => flush()).toThrow("boom");
     expect(ran).toHaveBeenCalledTimes(0);
 
-    // Next signal write triggers a fresh flush — sibling now runs
+    // After resetHalt the sibling runs on its next change
+    resetHalt();
     s(2);
+    flush();
     expect(ran).toHaveBeenCalledTimes(1);
   });
 
@@ -1125,11 +1168,13 @@ describe("enterprise: error propagation", () => {
       if (s()) throw new Error("boom");
     });
 
-    expect(() => s(1)).toThrow();
+    s(1);
+    expect(() => flush()).toThrow();
     expect(getBatchDepth()).toBe(0);
+    resetHalt();
   });
 
-  it("cleanup that throws aborts the flush; sibling effects retry on next flush", () => {
+  it("cleanup that throws does not stop the flush; its error is thrown at the end", () => {
     const s = signal(0);
     const siblingRan = vi.fn();
 
@@ -1145,14 +1190,16 @@ describe("enterprise: error propagation", () => {
     });
 
     siblingRan.mockClear();
-    // Cleanup throws → flush aborts → sibling marked Recursed, not yet run
-    expect(() => s(1)).toThrow("cleanup boom");
-    expect(siblingRan).toHaveBeenCalledTimes(0);
-
-    // Next flush runs the sibling
-    s(2);
+    // A throwing cleanup does not stop the flush: the sibling runs, the error is thrown at its end
+    s(1);
+    expect(() => flush()).toThrow("cleanup boom");
     expect(siblingRan).toHaveBeenCalledTimes(1);
-    stop();
+
+    // The engine is not halted: the next write runs the sibling again
+    s(2);
+    expect(() => flush()).toThrow("cleanup boom");
+    expect(siblingRan).toHaveBeenCalledTimes(2);
+    expect(() => stop()).toThrow("cleanup boom");
   });
 
   it("multiple cleanups — one throws — remaining still called", () => {
@@ -1169,11 +1216,11 @@ describe("enterprise: error propagation", () => {
       onCleanup(() => order.push(3));
     });
 
-    expect(() => s(1)).toThrow("boom");
-    // 1 and 2 ran; 3 is after the throw so it does not run
-    expect(order).toContain(1);
-    expect(order).toContain(2);
-    stop();
+    s(1);
+    expect(() => flush()).toThrow("boom");
+    // Newest first; a throwing cleanup does not stop the rest
+    expect(order).toEqual([3, 2, 1]);
+    expect(() => stop()).toThrow("boom");
   });
 });
 
@@ -1191,6 +1238,9 @@ describe("enterprise: circular / feedback loops", () => {
       if (s() < 3) s(s() + 1);
     });
 
+    // The first run is immediate; each self-write queues one re-run
+    expect(runs).toBe(1);
+    flush();
     expect(runs).toBe(4);
     expect(s()).toBe(3);
     stop();
@@ -1311,7 +1361,9 @@ describe("enterprise: cleanup edge cases", () => {
 
     runs.mockClear();
     dep(1); // re-run effect (cleanup fires, reads other)
+    flush();
     other(1); // should NOT re-run effect
+    flush();
     expect(runs).toHaveBeenCalledTimes(1); // only dep(1) triggered it
     stop();
   });
@@ -1390,6 +1442,7 @@ describe("enterprise: batch robustness", () => {
       });
       s(3);
     });
+    flush();
 
     expect(runs).toHaveBeenCalledTimes(1);
     expect(s()).toBe(3);
@@ -1413,6 +1466,7 @@ describe("enterprise: dynamic dependency churn", () => {
 
     for (let i = 0; i < 12; i++) {
       flag(i % 2 === 0);
+      flush();
       if (i % 2 === 0) a(i);
       else b(i);
     }
@@ -1420,7 +1474,9 @@ describe("enterprise: dynamic dependency churn", () => {
     // After flipping, b changes should not trigger effect when flag=true
     const lenBefore = results.length;
     flag(true);
+    flush();
     b(99); // effect tracks a, not b — should NOT run
+    flush();
     expect(results.length).toBe(lenBefore + 1); // only flag(true) triggered it
 
     stop();
@@ -1464,6 +1520,7 @@ describe("enterprise: trigger + untracked interactions", () => {
       s().push(4);
       trigger(s); // should not schedule effect (not in tracking context)
     });
+    flush();
 
     // trigger inside untracked: subscribers ARE notified (untracked only blocks dep creation, not propagation)
     expect(runs).toHaveBeenCalledTimes(1);
@@ -1483,9 +1540,11 @@ describe("enterprise: trigger + untracked interactions", () => {
 
     runs.mockClear();
     notTracked(1); // should NOT re-run effect
+    flush();
     expect(runs).toHaveBeenCalledTimes(0);
 
     tracked(1); // should re-run
+    flush();
     expect(runs).toHaveBeenCalledTimes(1);
     stop();
   });
@@ -1521,6 +1580,7 @@ describe("enterprise: effectScope advanced", () => {
     innerRan.mockClear();
 
     s(1);
+    flush();
     expect(outerRan).toHaveBeenCalledTimes(1);
     expect(innerRan).toHaveBeenCalledTimes(0); // inner was stopped
 
@@ -1608,12 +1668,15 @@ describe("alien-signals regressions", () => {
     // Each reset to 0 is an own write, so it runs once more to see it.
     expect(runs).toBe(1);
     s(1);
+    flush();
     expect(s()).toBe(0);
     expect(runs).toBe(3);
     s(2);
+    flush();
     expect(s()).toBe(0);
     expect(runs).toBe(5);
     s(3);
+    flush();
     expect(s()).toBe(0);
     expect(runs).toBe(7);
   });
@@ -1637,10 +1700,12 @@ describe("alien-signals regressions", () => {
     expect(innerRuns).toBe(1);
 
     b(1);
+    flush();
     expect(outerRuns).toBe(1);
     expect(innerRuns).toBeGreaterThanOrEqual(2);
 
     a(1);
+    flush();
     expect(outerRuns).toBe(2);
   });
 });
@@ -1667,6 +1732,7 @@ describe("disposal order (LIFO, depth-first reverse)", () => {
 
     log.length = 0;
     a(1);
+    flush();
     expect(log).toEqual([
       "inner:cleanup",
       "outer:cleanup",
@@ -1735,6 +1801,7 @@ describe("disposal order (LIFO, depth-first reverse)", () => {
     log.length = 0;
 
     a(1);
+    flush();
     expect(log.slice(0, 4)).toEqual([
       "inner3:cleanup",
       "inner2:cleanup",
@@ -1806,11 +1873,12 @@ describe("disposal order (LIFO, depth-first reverse)", () => {
     log.length = 0;
 
     a(1);
+    flush();
     expect(log).toEqual(["inner:cleanup", "computed:eval", "inner:run"]);
   });
 
   // https://github.com/stackblitz/alien-signals/pull/111  (issue #105)
-  it("#105 signal and computed link to the same node in effectScope", () => {
+  it("#105 signal and computed link to the same node in effectScope; reads there are not tracked by the enclosing effect", () => {
     const a = signal(0);
     const b = computed(() => 0);
     let triggers = 0;
@@ -1827,12 +1895,14 @@ describe("disposal order (LIFO, depth-first reverse)", () => {
 
     expect(triggers).toBe(1);
     a(a() + 1);
-    expect(triggers).toBe(2);
+    flush();
+    expect(triggers).toBe(1); // scope reads are untracked
     trigger(b);
-    expect(triggers).toBe(3);
+    flush();
+    expect(triggers).toBe(1);
   });
 
-  it("#105 effect responds to both signal and computed changes through scope", () => {
+  it("#105 effect does not respond to signal and computed changes read inside a scope", () => {
     const s = signal(0);
     const c = computed(() => s() * 2);
     let triggers = 0;
@@ -1847,12 +1917,14 @@ describe("disposal order (LIFO, depth-first reverse)", () => {
 
     expect(triggers).toBe(1);
     s(1);
-    expect(triggers).toBe(2);
+    flush();
+    expect(triggers).toBe(1); // scope reads are untracked
     trigger(c);
-    expect(triggers).toBe(3);
+    flush();
+    expect(triggers).toBe(1);
   });
 
-  it("#105 scope responds to consecutive signal updates", () => {
+  it("#105 enclosing effect does not respond to consecutive updates of a signal read in a scope", () => {
     const s = signal(0);
     let triggers = 0;
 
@@ -1865,9 +1937,11 @@ describe("disposal order (LIFO, depth-first reverse)", () => {
 
     expect(triggers).toBe(1);
     s(1);
-    expect(triggers).toBe(2);
+    flush();
+    expect(triggers).toBe(1); // scope reads are untracked
     s(2);
-    expect(triggers).toBe(3);
+    flush();
+    expect(triggers).toBe(1);
   });
 
   it("#105 computed in standalone scope caches and cleans up", () => {
@@ -1948,6 +2022,7 @@ describe("disposal order (LIFO, depth-first reverse)", () => {
     log.length = 0;
 
     a(1);
+    flush();
     expect(log).toEqual([
       "inner:cleanup",
       "outer:cleanup",
@@ -1977,9 +2052,11 @@ describe("disposal order (LIFO, depth-first reverse)", () => {
     });
 
     b(1); // inner re-runs alone; outer is touched via notify chain
+    flush();
     log.length = 0;
 
     a(1);
+    flush();
     expect(log).toEqual([
       "inner:cleanup",
       "outer:cleanup",

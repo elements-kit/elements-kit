@@ -17,7 +17,7 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 | Subpath | Exports | Stability |
 |---------|---------|-----------|
 | `elements-kit/for` | `For` — reactive keyed-list renderer | stable |
-| `elements-kit/signals` | Factories: `signal`, `computed`, `effect`, `effectScope`, `reactive`, `@reactive`. Helpers: `batch`, `untracked`, `trigger`, `onCleanup`, `resolve`. Predicates: `isSignal`, `isComputed`, `isEffect`, `isEffectScope`, `isReactive`. Brand symbols `SIGNAL` / `COMPUTED` / `EFFECT` / `EFFECT_SCOPE` — type-narrowing markers, not debug variants, no logging. Types: `Signal<T>`, `Computed<T>`, `MaybeReactive<T>`. | stable |
+| `elements-kit/signals` | Factories: `signal`, `computed`, `effect`, `effectScope`, `reactive`, `@reactive`. Helpers: `batch`, `flush`, `untracked`, `trigger`, `onCleanup`, `resolve`. Errors: `errorBoundary`, `resetHalt`. Ownership: `getOwner`, `runWithOwner`, type `OwnerNode`. Predicates: `isSignal`, `isComputed`, `isEffect`, `isEffectScope`, `isReactive`. Brand symbols `SIGNAL` / `COMPUTED` / `EFFECT` / `EFFECT_SCOPE` — type-narrowing markers, not debug variants, no logging. Types: `Signal<T>`, `Computed<T>`, `MaybeReactive<T>`. | stable |
 | `elements-kit/attributes` | `@attributes`, `ATTRIBUTES`, `dispatchAttrChange`, `observedAttributes`; types `Attributes<T>`, `AttrChangeHandler<T>` | stable |
 | `elements-kit/custom-elements` | `defineElement` — strict registration with typed JSX via `CustomElementRegistry` augmentation; types `CustomElementRegistry`, `PublicPropKeys`, and the raw framework-agnostic extractors `PropertiesOf` / `AttributesOf` / `EventsOf`. | stable |
 | `elements-kit/slot` | `Slot` class, `@slot()` decorator, `SlotContent` type | stable |
@@ -31,14 +31,18 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 
 ## 3. Reactive model
 
-- **`signal<T>(value)`** — callable reader/writer. Reads inside reactive context subscribe. Writes notify synchronously.
-- **`computed<T>(fn)`** — lazy, memoized. Recomputes on read only when a tracked dependency has changed. Disposes internal subscriptions when it has no subscribers.
-- **`effect(fn)`** — eager. Runs immediately to collect deps, re-runs on every change. Returns stop function.
-- **`effectScope(fn)`** — groups nested effects; stop function disposes all.
-- **`batch(fn)`** — defers notifications until `fn` returns. Nested batches flush at outermost boundary.
-- **`untracked(signal | fn)`** — reads without subscribing.
+- **`signal<T>(value)`** — callable reader/writer. Reads inside reactive context subscribe. A write takes effect at once: the next read of the signal or of a computed over it sees the new value. Effects that read it are queued.
+- **`computed<T>(fn)`** — lazy, memoized. Recomputes on read only when a tracked dependency has changed. Disposes internal subscriptions when it has no subscribers. Owned by the effect, scope or computed that creates it: once that owner is disposed or re-runs, it keeps its last value and stops updating.
+- **`effect(fn)`** — eager. Runs immediately to collect deps; later runs are queued and happen on a microtask, once per effect however many writes came before. Returns stop function. What `fn` returns is ignored.
+- **`effectScope(fn)`** — groups nested effects; stop function disposes all. Not a tracking context: reads in `fn` subscribe nothing, including an enclosing effect.
+- **`batch(fn)`** — holds queued effects until `fn` returns, also across a `flush()` called inside. Writes outside a batch are already grouped per microtask, so it is needed only around code that flushes. Queued effects still run on the microtask, not when the batch ends.
+- **`flush()`** — runs queued effects now. No-op inside a batch or an effect, while already flushing, or while halted. Call it before reading DOM or state that an effect produces from a write on the previous line.
+- **`untracked(signal | fn)`** — reads without subscribing. Ownership is kept: an effect created inside still belongs to the surrounding owner.
 - **`trigger(signal)`** — manual notify for in-place mutations when the reference did not change.
-- **`onCleanup(fn)`** — registers teardown in the current reactive context (`effect`, `effectScope`, or `computed`). Inside an effect/scope: runs before re-execution and on disposal. Inside a computed: runs before re-evaluation and when the last subscriber is released. Valid at any call depth.
+- **`onCleanup(fn)`** — registers teardown on the current owner (`effect`, `effectScope`, or `computed`). Inside an effect/scope: runs before re-execution and on disposal. Inside a computed: runs before re-evaluation and when the last subscriber is released. Valid at any call depth. Order: §6.
+- **`getOwner()`** / **`runWithOwner(owner, fn)`** — the owner is the effect, scope or computed currently running; whatever is created while it runs is disposed with it. `runWithOwner` runs `fn` under another owner with tracking off. `runWithOwner(undefined, fn)` creates things with no owner: they live until stopped by hand. This is how `render`, `scope`, `For` items and `<dom-lifecycle>` detach.
+- **`errorBoundary(fn, fallback)`** — returns an accessor for what `fn` returns, or for `fallback(error, reset)` while something created in `fn` is failing. `error()` is the latest error; `reset()` runs what failed again.
+- **`resetHalt()`** — lets effects run again after an error no boundary took.
 - **`@reactive()`** — field decorator backing a class property with a `signal` transparently (no `()` at access sites).
 - **`reactive(source?)`** — decorator factory. No args = plain signal-backed field. Pass `(self) => Signal<Value> | Computed<Value>` for a custom source, e.g. `@reactive((s) => computed(() => s.#items().length))` for a read-only derived field. Computed-backed fields are non-writable; assignment throws.
 - **`resolve<T>(value: MaybeReactive<T>): T`** — unwrap a value-or-reader. Calls it if reactive (subscribing in the current context); returns as-is otherwise. Use at API boundaries that accept either shape.
@@ -46,14 +50,20 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 
 **Equality**: identity comparison (`===`). Mutating without replacing the reference requires `trigger()`.
 
-**Error handling**: exceptions thrown inside an effect bubble synchronously out of the write that triggered it. The library does not catch. A throwing cleanup does not block sibling cleanups — each `onCleanup` callback runs independently.
+**Error handling**:
+
+- An effect that throws on its first run throws from `effect()`. On a later run the error is thrown from the flush: from `flush()` if you called it, otherwise as an uncaught error on the microtask. The write itself never throws.
+- An error that no `errorBoundary` takes **halts** the engine: effects still waiting in that flush are dropped, and no effect runs until `resetHalt()`. Signals and computeds keep working while halted; writes are kept. After `resetHalt()` a dropped effect runs again on its next change.
+- Inside an `errorBoundary` the error goes to its fallback instead: nothing is thrown, nothing halts, effects outside the boundary keep running.
+- A computed that throws rethrows the same error on every read until a dependency changes.
+- A throwing cleanup does not block sibling cleanups — each `onCleanup` callback runs; the error is thrown after the rest have run.
 
 **Effect & notification ordering**:
 
-- Writes notify synchronously in write order. Computeds re-evaluate lazily on the next read; effects re-run eagerly.
-- Within a `batch`, all writes complete before any subscriber is notified. Nested batches flush at the outermost boundary.
-- An effect that writes a dep it read (directly, or via a child effect or computed) runs again right after it finishes if that dep changed, so it sees the new value. It repeats until its deps settle; there is no loop guard, so an effect that writes a new value every run overflows the stack. A body that throws isn't re-run; its error propagates.
-- Nested effects flush outer-first. Disposing an outer `effectScope` disposes all nested effects in registration order.
+- Computeds re-evaluate lazily on the next read, also right after a write. Effects re-run in the next flush: on a microtask, or at `flush()`.
+- Several writes before a flush run each effect once, with the latest values.
+- An effect that writes a dep it read (directly, or via a child effect or computed) is queued again if that dep changed, and runs later in the same flush. It repeats until its deps settle; there is no loop guard, so an effect that writes a new value every run never lets the flush end. A body that throws isn't queued again.
+- Nested effects flush outer-first. Disposal order: §6.
 
 **Performance guarantees**:
 
@@ -95,7 +105,7 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 ### 5a. Store pattern
 
 - A **store** is a class with `@reactive` (and optionally `computed`) fields — no `render()`, no DOM. Subscribers (custom elements, React components, effects) share the instance and stay in sync.
-- Caller owns lifetime — typically module-scope singletons or per-feature instances. Writes fire readers synchronously; group with `batch`.
+- Caller owns lifetime — typically module-scope singletons or per-feature instances. Writes queue the effects that read them; one flush runs each once.
 
 ### 5b. React integration
 
@@ -182,12 +192,16 @@ Canonical definitions in §3. Quick references:
 - **Computed** — callable read-only, lazy + cached derivation.
 - **Effect** — eager tracking side effect; re-runs on change.
 - **Effect scope** — group disposer; lifetime parent for nested effects and `onCleanup`.
+- **Owner** — the effect, effect scope or computed that was running when something was created; disposing it disposes what it owns.
+- **Flush** — one pass that runs every queued effect; scheduled on a microtask by a write.
+- **Halt** — state after an error no error boundary took: effects do not run until `resetHalt()`.
+- **Error boundary** — owner made by `errorBoundary` that shows a fallback while something inside it is failing.
 - **Store** — class of `@reactive` fields. State only, no DOM.
 - **Component** — class with `render()` returning an `Element`.
 - **Custom element** — `HTMLElement` subclass, optionally with `@attributes` / `@reactive`.
 - **Slot** — comment-marker DOM region managed by the `Slot` class.
 - **Live binding** — text or attribute that tracks a signal/computed without re-rendering its surroundings.
-- **Brand symbol** — `Symbol()` stamped on a function so `isSignal` / `isComputed` / `isEffect` / `isEffectScope` narrow by identity, not shape.
+- **Brand symbol** — `Symbol.for()` key stamped on a function so `isSignal` / `isComputed` / `isEffect` / `isEffectScope` narrow by identity, not shape.
 
 ## 11. Server rendering & hydration
 

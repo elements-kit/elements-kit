@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { effect, onCleanup, signal } from "./signals";
+import { effect, onCleanup, signal, flush } from "./signals";
 import { render } from "./render";
 
 describe("render", () => {
@@ -21,6 +21,7 @@ describe("render", () => {
     expect(log).toEqual(["count:0"]);
 
     count(1);
+    flush();
     expect(log).toEqual(["count:0", "count:1"]);
 
     unmount();
@@ -29,6 +30,7 @@ describe("render", () => {
 
     // effects stop after unmount
     count(2);
+    flush();
     expect(log).toEqual(["count:0", "count:1", "cleanup"]);
   });
 
@@ -45,10 +47,12 @@ describe("render", () => {
     expect(target.children.length).toBe(0);
     expect(log).toEqual(["count:0"]);
     count(1);
+    flush();
     expect(log).toEqual(["count:0", "count:1"]);
 
     unmount();
     count(2);
+    flush();
     expect(log).toEqual(["count:0", "count:1"]);
   });
 });

@@ -1,6 +1,6 @@
-import { signal, effect, batch } from "elements-kit/signals";
+import { signal, effect, batch, flush } from "elements-kit/signals";
 
-test("coalesces multiple writes into one effect run", () => {
+test("writes before a flush run the effect once", () => {
   const x = signal(0);
   const y = signal(0);
   let runs = 0;
@@ -10,25 +10,24 @@ test("coalesces multiple writes into one effect run", () => {
     runs++;
   });
   expect(runs).toBe(1);
-  batch(() => {
-    x(1);
-    y(2);
-  });
+  x(1);
+  y(2);
+  flush();
   expect(runs).toBe(2);
   stop();
 });
 
-test("without batch, each write notifies", () => {
+test("batch holds effects across a flush inside it", () => {
   const x = signal(0);
   const y = signal(0);
-  let runs = 0;
-  const stop = effect(() => {
-    x();
-    y();
-    runs++;
+  const seen: string[] = [];
+  const stop = effect(() => seen.push(`${x()},${y()}`));
+  batch(() => {
+    x(1);
+    flush(); // held until the batch ends
+    y(2);
   });
-  x(1);
-  y(2);
-  expect(runs).toBe(3);
+  flush();
+  expect(seen).toEqual(["0,0", "1,2"]);
   stop();
 });

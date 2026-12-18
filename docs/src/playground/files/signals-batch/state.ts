@@ -10,6 +10,7 @@ effect(() => {
 });
 
 // Both writes land before the effect re-runs: one log, not two.
+// The batch keeps that true even if something inside flushes.
 export function addTenToBoth() {
   batch(() => {
     x(x() + 10);

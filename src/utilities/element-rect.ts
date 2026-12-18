@@ -6,7 +6,8 @@ import {
   resolve,
   signal,
 } from "@/signals/index.ts";
-import { COMPUTED, getActiveSub } from "@/signals/lib.ts";
+import { COMPUTED } from "@/signals";
+import { getActiveSub } from "@/signals/lib.ts";
 import { createResizeObserver } from "./resize-observer.ts";
 
 /** An element's viewport box, one reactive field each. */

@@ -1,5 +1,5 @@
-import { effectScope, untracked } from "../signals";
-import { setDeferAsyncRuns } from "../signals/lib";
+import { effectScope, runWithOwner } from "../signals";
+import { setDeferAsyncRuns } from "../signals/mode";
 import { flushDeferredAsyncRuns } from "../utilities/async";
 import { setRenderer } from "../jsx-runtime/renderer";
 import {
@@ -52,7 +52,7 @@ export function hydrate(
 ): HydrateResult {
   const data = readHydrationData(container);
   let dispose!: () => void;
-  untracked(() => {
+  runWithOwner(undefined, () => {
     dispose = effectScope(() => {
       setRenderer(claimRenderer);
       const prevDefer = setDeferAsyncRuns(true);

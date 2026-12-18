@@ -1,25 +1,126 @@
 export {
-  signal,
-  isSignal,
-  computed,
-  isComputed,
-  effect,
-  isEffect,
-  effectScope,
-  isEffectScope,
   trigger,
-  batch,
   onCleanup,
   untracked,
-  SIGNAL,
-  COMPUTED,
-  EFFECT,
-  EFFECT_SCOPE,
-  SEED,
-  CLAIM,
+  flush,
+  resetHalt,
+  getOwner,
+  runWithOwner,
 } from "./lib";
-import { isSignal, isComputed, signal, computed } from "./lib";
+export type { OwnerNode } from "./lib";
+import {
+  signal as createSignal,
+  computed as createComputed,
+  effect as runEffect,
+  effectScope as createScope,
+  errorBoundary as createBoundary,
+  startBatch,
+  endBatch,
+} from "./lib";
+import { effectsInert } from "./mode";
 import "../polyfill";
+
+// Registry symbols: brand checks must hold across duplicate copies of the runtime.
+export const SIGNAL = Symbol.for("elements-kit.signal");
+export const COMPUTED = Symbol.for("elements-kit.computed");
+export const EFFECT = Symbol.for("elements-kit.effect");
+export const EFFECT_SCOPE = Symbol.for("elements-kit.effectScope");
+
+/** @internal Method key for settling an async wrapper from a server snapshot. */
+export const SEED = Symbol.for("elements-kit.seed");
+
+/** @internal Method key for the hydrate claim protocol on async wrappers. */
+export const CLAIM = Symbol.for("elements-kit.claim");
+
+const brand = { value: true } as const;
+
+function branded(value: unknown, key: symbol): boolean {
+  return (
+    value != null && (value as Record<symbol, unknown>)[key] === true
+  );
+}
+
+/** `true` if `fn` is a handle created by {@link signal}. */
+export function isSignal(fn: unknown): boolean {
+  return branded(fn, SIGNAL);
+}
+
+/** `true` if `fn` is a handle created by {@link computed}. */
+export function isComputed(fn: unknown): boolean {
+  return branded(fn, COMPUTED);
+}
+
+/** `true` if `fn` is a stop function returned by {@link effect}. */
+export function isEffect(fn: unknown): boolean {
+  return branded(fn, EFFECT);
+}
+
+/** `true` if `fn` is a stop function returned by {@link effectScope}. */
+export function isEffectScope(fn: unknown): boolean {
+  return branded(fn, EFFECT_SCOPE);
+}
+
+/** Creates a mutable reactive value: call with no argument to read, with one to write. */
+export function signal<T>(): Updater<T> & Computed<T>;
+export function signal<T>(initialValue: T): Updater<T> & Computed<T>;
+export function signal<T>(initialValue?: T): Updater<T> & Computed<T> {
+  const handle = createSignal(initialValue) as Updater<T> & Computed<T>;
+  Object.defineProperty(handle, SIGNAL, brand);
+  return handle;
+}
+
+/** Creates a derived value, recomputed lazily when a source it read changed. */
+export function computed<T>(getter: (previousValue?: T) => T): () => T {
+  const handle = createComputed(getter);
+  Object.defineProperty(handle, COMPUTED, brand);
+  return handle;
+}
+
+const inertStop = (): void => {};
+
+/**
+ * Runs `fn` now and again when a source it read changes; returns a stop function.
+ * During a server render it does not run and returns a no-op stop.
+ */
+export function effect(fn: () => void): () => void {
+  if (effectsInert()) return inertStop;
+  // What `fn` returns is ignored: cleanup is registered with onCleanup.
+  const stop = runEffect(() => {
+    fn();
+  });
+  Object.defineProperty(stop, EFFECT, brand);
+  return stop;
+}
+
+/** Owns the effects created in `fn`; the returned function stops them all. */
+export function effectScope(fn: () => void): () => void {
+  const stop = createScope(fn);
+  Object.defineProperty(stop, EFFECT_SCOPE, brand);
+  return stop;
+}
+
+/**
+ * Returns an accessor for what `fn` returns, or for `fallback(error, reset)` while something created in `fn` is failing.
+ * `error()` is the latest error; `reset` runs what failed again.
+ */
+export function errorBoundary<T, U>(
+  fn: () => T,
+  fallback: (error: () => unknown, reset: () => void) => U,
+): () => T | U {
+  const handle = createBoundary(fn, fallback);
+  Object.defineProperty(handle, COMPUTED, brand);
+  return handle;
+}
+
+/** Runs `fn` and holds effects back until it returns. */
+export function batch(fn: () => void): void {
+  startBatch();
+  try {
+    fn();
+  } finally {
+    endBatch();
+  }
+}
 
 /**
  * Type-guard: `true` when `value` is a reactive source (`signal` or `computed`),

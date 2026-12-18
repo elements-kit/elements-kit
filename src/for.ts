@@ -4,6 +4,7 @@ import {
   onCleanup,
   signal,
   trigger,
+  runWithOwner,
   untracked,
 } from "@/signals";
 import { disposeElement } from "@/jsx-runtime/element";
@@ -231,11 +232,9 @@ export class For<T = unknown> {
   ): { entry: Entry; rendered: Node | null } {
     let rendered: Node | null = null;
     let dispose!: () => void;
-    // untracked prevents the scope from being linked to the enclosing
-    // reconcile effect — otherwise the scope would be torn down when the
-    // effect re-runs (on the next list change) instead of when the item
-    // is actually removed.
-    untracked(() => {
+    // No owner: the scope ends when the item is removed, not when the
+    // reconcile effect re-runs.
+    runWithOwner(undefined, () => {
       dispose = effectScope(() => {
         rendered = this.children(item, index) as Node | null;
       });

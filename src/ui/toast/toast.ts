@@ -11,7 +11,7 @@
  * else. Needs the overlay's index.css + overlay.css.
  */
 
-import { computed, effect, signal, untracked } from "@/signals/index.ts";
+import { computed, effect, flush, runWithOwner, signal, untracked } from "@/signals/index.ts";
 import type { Computed, Signal } from "@/signals/index.ts";
 import { scope } from "@/signals/scope";
 import { on } from "@/utilities/event-listener.ts";
@@ -226,7 +226,10 @@ export class Toaster implements Disposable {
     this.gap = gap;
     this.max = max;
     this.expanded = signal(expand);
-    this.held = computed(() => this.#hovered() || this.toasts().some((t) => this.#focus.get(t)?.[0]()));
+    // No owner: the toaster outlives whatever first showed a toast.
+    this.held = runWithOwner(undefined, () =>
+      computed(() => this.#hovered() || this.toasts().some((t) => this.#focus.get(t)?.[0]())),
+    );
     this.#live = document.createElement("div");
     this.#live.setAttribute("aria-live", "polite");
     this.#live.style.cssText = "position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)";
@@ -270,8 +273,10 @@ export class Toaster implements Disposable {
     this.#focus.set(t, untracked(() => scope(() => createFocusWithin(el))));
     this.toasts([t, ...untracked(this.toasts)]);
     // Listed first: `beforetoggle` opens its box and the layout effect places
-    // it before showPopover's style pass, so it enters from its spot.
+    // it before the next style pass, so it enters from its spot.
+    flush();
     el.showPopover();
+    flush();
     // Next to the toast: outside an open modal, the region is inert and silent.
     el.parentNode!.append(this.#live);
     this.#live.textContent = el.textContent ?? "";

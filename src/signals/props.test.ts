@@ -4,6 +4,7 @@ import {
   computed,
   computedProps,
   effect,
+  flush,
   isReactive,
   resolve,
 } from "./index";
@@ -34,7 +35,9 @@ it("subscribes effects when the getter is called", () => {
   const seen: number[] = [];
   const dispose = effect(() => seen.push(props.count()));
   count(1);
+  flush();
   count(2);
+  flush();
   expect(seen).toEqual([0, 1, 2]);
   dispose();
 });

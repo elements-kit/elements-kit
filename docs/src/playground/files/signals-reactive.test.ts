@@ -1,4 +1,4 @@
-import { reactive, effect, computed } from "elements-kit/signals";
+import { reactive, effect, computed, flush } from "elements-kit/signals";
 
 class Counter {
   @reactive() count = 0;
@@ -17,7 +17,9 @@ test("reactive field drives effects and computeds", () => {
   const seen: number[] = [];
   const stop = effect(() => seen.push(c.count));
   c.count = 1;
+  flush();
   c.count = 2;
+  flush();
   stop();
   expect(seen).toEqual([0, 1, 2]);
   expect(c.doubled()).toBe(4);

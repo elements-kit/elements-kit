@@ -6,7 +6,7 @@ import {
   signal,
   trigger,
 } from "@/signals/index.ts";
-import { SIGNAL } from "@/signals/lib";
+import { SIGNAL } from "@/signals";
 
 /**
  * A subscribe function: registers a `notify` callback and returns an

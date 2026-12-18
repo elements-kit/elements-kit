@@ -1,14 +1,26 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   batch,
   computed,
   effect,
   effectScope,
+  flush,
   onCleanup,
+  resetHalt,
   signal,
   trigger,
   untracked,
-} from "./lib";
+} from "./index";
+
+// A leftover halt would block every later test.
+afterEach(() => {
+  resetHalt();
+  try {
+    flush();
+  } catch {
+    // a leftover throwing effect must not fail the hook
+  }
+});
 
 describe("flush and batch", () => {
   // applyEffect(compute, apply): an effect whose apply step runs untracked.
@@ -31,9 +43,12 @@ describe("flush and batch", () => {
       });
     });
     seenC.length = 0;
-    expect(() => batch(() => a(1))).toThrow("boom");
+    batch(() => a(1));
+    expect(() => flush()).toThrow("boom");
+    resetHalt();
     // Other effects still react.
     c(3);
+    flush();
     expect(seenC).toEqual([3]);
     stop();
   });
@@ -50,19 +65,23 @@ describe("flush and batch", () => {
         x(40);
         expect(fx).toHaveBeenCalledTimes(1);
       });
+      flush();
       expect(fx).toHaveBeenCalledTimes(2);
       expect(fx).toHaveBeenLastCalledWith(40);
       stop();
     });
 
-    it("unbatched writes run effects right away", () => {
+    it("unbatched writes run effects on flush", () => {
       const x = signal(10);
       const fx = vi.fn();
       const stop = effectScope(() => applyEffect(x, fx));
       expect(fx).toHaveBeenCalledTimes(1);
       x(20);
+      expect(fx).toHaveBeenCalledTimes(1);
+      flush();
       expect(fx).toHaveBeenCalledTimes(2);
       x(30);
+      flush();
       expect(fx).toHaveBeenCalledTimes(3);
       stop();
     });
@@ -75,11 +94,12 @@ describe("flush and batch", () => {
       const stop = effectScope(() => applyEffect(a, fx));
       expect(fx).toHaveBeenCalledTimes(1);
       a(20);
+      flush();
       expect(fx).toHaveBeenCalledTimes(2);
       stop();
     });
 
-    it("batch() runs its callback and flushes before returning", () => {
+    it("batch() runs its callback; effects run on flush after it", () => {
       const x = signal(10);
       const fx = vi.fn();
       const stop = effectScope(() => applyEffect(x, fx));
@@ -87,11 +107,13 @@ describe("flush and batch", () => {
         x(20);
         expect(fx).toHaveBeenCalledTimes(1);
       });
+      expect(fx).toHaveBeenCalledTimes(1);
+      flush();
       expect(fx).toHaveBeenCalledTimes(2);
       stop();
     });
 
-    it("nested batch() flushes once, at the outermost end", () => {
+    it("nested batch() queues effects once; flush after the outermost end runs them", () => {
       const x = signal(10);
       const y = signal(10);
       const fx = vi.fn();
@@ -103,6 +125,7 @@ describe("flush and batch", () => {
         });
         expect(fx).toHaveBeenCalledTimes(1);
       });
+      flush();
       expect(fx).toHaveBeenCalledTimes(2);
       expect(fx).toHaveBeenLastCalledWith([20, 30]);
       stop();
@@ -227,11 +250,13 @@ describe("graph propagation", () => {
         observe(f);
       });
       x("b");
+      flush();
       expect(dSpy).toHaveBeenCalledTimes(2);
       expect(eSpy).toHaveBeenCalledTimes(2);
       expect(fSpy).toHaveBeenCalledTimes(2);
       expect(e()).toBe("b b");
       x("c");
+      flush();
       expect(dSpy).toHaveBeenCalledTimes(3);
       expect(eSpy).toHaveBeenCalledTimes(3);
       expect(fSpy).toHaveBeenCalledTimes(3);
@@ -299,9 +324,11 @@ describe("graph propagation", () => {
       order = "";
       // Same-value notify.
       trigger(s1);
+      flush();
       expect(order).toBe("t1t2c1c2");
       order = "";
       s1(3);
+      flush();
       expect(order).toBe("t1t2c1c2");
       stop();
     });
@@ -368,6 +395,7 @@ describe("mounting many rows", () => {
       });
     });
     expect(seen.slice(0, 3)).toEqual(["n=22", "n=24", "n=26"]);
+    flush();
     expect(seen.slice(3)).toEqual(["n=26", "n=26"]);
     stop();
   });
@@ -400,10 +428,12 @@ describe("propagation isolation", () => {
     expect(leafRuns).toEqual(Array(FANOUT).fill(1));
 
     batch(() => source(2));
+    flush();
     expect(parityRuns).toBe(2);
     expect(leafRuns).toEqual(Array(FANOUT).fill(1));
 
     batch(() => source(3));
+    flush();
     expect(parityRuns).toBe(3);
     expect(leafRuns).toEqual(Array(FANOUT).fill(2));
     stop();
@@ -423,6 +453,7 @@ describe("propagation isolation", () => {
     });
     expect(joinRuns).toBe(1);
     batch(() => source(1));
+    flush();
     expect(joinRuns).toBe(2);
     stop();
   });
@@ -458,6 +489,7 @@ describe("untracked", () => {
     expect(fx).toHaveBeenCalledTimes(1);
     expect(memo).toHaveBeenCalledTimes(1);
     x(20);
+    flush();
     expect(fx).toHaveBeenCalledTimes(1);
     expect(memo).toHaveBeenCalledTimes(1);
     stop();
@@ -486,6 +518,7 @@ describe("untracked", () => {
     expect(a()).toBe(50);
     y(20);
     z(20);
+    flush();
     expect(a()).toBe(50);
     expect(memo).toHaveBeenCalledTimes(2);
     x(30);
@@ -495,8 +528,8 @@ describe("untracked", () => {
     stop();
   });
 
-  // Guards: scope.ts relies on untracked() detaching ownership.
-  it("a scope created inside untracked() outlives the enclosing scope", () => {
+  // An effect scope created under untracked() is still owned by the enclosing scope.
+  it("a scope created inside untracked() is disposed with the enclosing scope", () => {
     const x = signal(0);
     const childCompute = vi.fn();
     const childDispose = vi.fn();
@@ -519,14 +552,16 @@ describe("untracked", () => {
     });
 
     x(1);
+    flush();
     expect(childCompute).toHaveBeenCalledWith(2);
     expect(childDispose).toHaveBeenCalledTimes(1);
 
     dispose();
-    expect(childDispose).toHaveBeenCalledTimes(1);
+    expect(childDispose).toHaveBeenCalledTimes(2);
 
     x(2);
-    expect(childCompute).toHaveBeenCalledWith(4);
+    flush();
+    expect(childCompute).not.toHaveBeenCalledWith(4);
     expect(childDispose).toHaveBeenCalledTimes(2);
   });
 });
@@ -557,6 +592,7 @@ describe("untracked reads and tracking", () => {
       });
     });
     x(11);
+    flush();
     expect(seen).toEqual([10, 11]);
     dispose();
   });
@@ -572,6 +608,7 @@ describe("untracked reads and tracking", () => {
       });
     });
     x(11);
+    flush();
     expect(runs).toBe(1);
     dispose();
   });
@@ -586,8 +623,10 @@ describe("untracked reads and tracking", () => {
       y(); // tracked again
     });
     x(11);
+    flush();
     expect(runs).toBe(1);
     y(1);
+    flush();
     expect(runs).toBe(2);
     dispose();
   });

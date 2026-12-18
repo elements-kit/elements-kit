@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effect } from "@/signals/index.ts";
+import { effect, flush } from "@/signals/index.ts";
 import { Align, fits, intersect, line, MutableArea, place } from "./area.ts";
 import type { Area } from "./area.ts";
 import { MarginBox } from "./box.ts";
@@ -138,6 +138,7 @@ describe("MutableArea", () => {
     const seen: number[] = [];
     effect(() => void seen.push(placed(a, rect(0, 0, 10, 40)).y));
     a.ymax = 200;
+    flush();
     expect(seen).toEqual([260, 160]);
   });
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { effectScope, signal } from "../signals/index.ts";
+import { effectScope, flush, signal } from "../signals/index.ts";
 import { createThrottled } from "@/utilities/throttled.ts";
 
 beforeEach(() => {
@@ -20,7 +20,7 @@ describe("createThrottled", () => {
     expect(t()).toBe(7);
   });
 
-  it("passes through the first change immediately (leading edge)", () => {
+  it("passes through the first change on the next flush (leading edge)", () => {
     const s = signal(0);
     let t!: ReturnType<typeof createThrottled<number>>;
     effectScope(() => {
@@ -28,8 +28,10 @@ describe("createThrottled", () => {
     });
 
     s(1);
+
+    flush();
     // The initial effect run happens at time 0 with elapsed >= interval (epoch >> 200ms)
-    // so the first update fires immediately.
+    // so the first update fires on that flush.
     expect(t()).toBe(1);
   });
 
@@ -40,10 +42,14 @@ describe("createThrottled", () => {
       t = createThrottled(() => s(), 200);
     });
 
-    s(1); // fires immediately
+    s(1); // fires on the flush below
+
+    flush();
     expect(t()).toBe(1);
 
     s(2); // within interval — queued as trailing
+
+    flush();
     expect(t()).toBe(1); // not yet
 
     vi.advanceTimersByTime(200);
@@ -58,8 +64,11 @@ describe("createThrottled", () => {
     });
 
     s(1);
+
+    flush();
     stop();
     s(99);
+    flush();
     vi.advanceTimersByTime(400);
     expect(t()).toBe(1);
   });

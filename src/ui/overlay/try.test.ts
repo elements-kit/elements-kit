@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effect, signal } from "@/signals/index.ts";
+import { effect, signal, flush } from "@/signals/index.ts";
 import { PositionArea } from "./anchor.ts";
 import { line } from "./area.ts";
 import type { Area } from "./area.ts";
@@ -129,6 +129,7 @@ describe("PositionTry", () => {
     const seen: unknown[] = [];
     effect(() => void seen.push(t.chosen));
     h(280);
+    flush();
     expect(seen).toEqual([above, below]);
   });
 });

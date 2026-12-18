@@ -11,10 +11,10 @@ import {
   effectScope,
   isReactive,
   onCleanup,
+  runWithOwner,
   untracked,
 } from "../signals";
-import { ASYNC_REGION } from "../signals/lib";
-import type { AsyncRegionMeta } from "../await";
+import { ASYNC_REGION, type AsyncRegionMeta } from "../await";
 import { isReactivePromiseLike } from "../utilities/promise";
 import { isAsyncLike } from "../utilities/async";
 import { parseHtml, type ForeignNamespace } from "../jsx-runtime/fragment";
@@ -413,7 +413,7 @@ function claimFor(cur: Cursor, v: ForVNode, om?: OnMismatch): void {
       if (encodeURIComponent(String(key)) !== keyStr) break; // drift — heals
 
       let dispose!: () => void;
-      untracked(() => {
+      runWithOwner(undefined, () => {
         dispose = effectScope(() => {
           const rendered = withClaimRenderer(() => inst.children(item, index));
           const itemCursor: Cursor = {

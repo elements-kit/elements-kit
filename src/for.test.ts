@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { effect, isReactive, onCleanup, signal } from "./signals";
+import { effect, isReactive, onCleanup, signal, flush } from "./signals";
 import { For } from "./for";
 
 // ─ Helpers ────────────────────────────────────────────────────────────────────
@@ -93,37 +93,44 @@ describe("For", () => {
 
     it("appends a new item at the end", () => {
       src([...src(), { id: "4", label: "four" }]);
+      flush();
       expect(ids(container)).toEqual(["1", "2", "3", "4"]);
     });
 
     it("prepends a new item at the start", () => {
       src([{ id: "0", label: "zero" }, ...src()]);
+      flush();
       expect(ids(container)).toEqual(["0", "1", "2", "3"]);
     });
 
     it("removes an item from the middle", () => {
       src(src().filter((x) => x.id !== "2"));
+      flush();
       expect(ids(container)).toEqual(["1", "3"]);
     });
 
     it("removes the first item", () => {
       src(src().slice(1));
+      flush();
       expect(ids(container)).toEqual(["2", "3"]);
     });
 
     it("removes the last item", () => {
       src(src().slice(0, -1));
+      flush();
       expect(ids(container)).toEqual(["1", "2"]);
     });
 
     it("reverses the list", () => {
       src([...src()].reverse());
+      flush();
       expect(ids(container)).toEqual(["3", "2", "1"]);
     });
 
     it("swaps two adjacent items", () => {
       const [a, b, c] = src();
       src([a, c, b]);
+      flush();
       expect(ids(container)).toEqual(["1", "3", "2"]);
     });
 
@@ -132,11 +139,13 @@ describe("For", () => {
         { id: "a", label: "alpha" },
         { id: "b", label: "beta" },
       ]);
+      flush();
       expect(ids(container)).toEqual(["a", "b"]);
     });
 
     it("clears the list", () => {
       src([]);
+      flush();
       expect(ids(container)).toEqual([]);
     });
 
@@ -153,6 +162,7 @@ describe("For", () => {
       const before2 = container.querySelector("li#2") as HTMLLIElement;
       // append to the end — prefix [1,2] should be untouched
       src([...src(), { id: "4", label: "four" }]);
+      flush();
       expect(container.querySelector("li#1")).toBe(before1);
       expect(container.querySelector("li#2")).toBe(before2);
     });
@@ -161,6 +171,7 @@ describe("For", () => {
       const before3 = container.querySelector("li#3") as HTMLLIElement;
       // prepend — suffix [3] should be untouched
       src([{ id: "0", label: "zero" }, ...src()]);
+      flush();
       expect(container.querySelector("li#3")).toBe(before3);
     });
   });
@@ -181,8 +192,10 @@ describe("For", () => {
       container.appendChild(list.render());
       expect(cleaned).toEqual([]);
       list.each = [{ id: "a" }, { id: "c" }];
+      flush();
       expect(cleaned).toEqual(["b"]);
       list.each = [{ id: "c" }];
+      flush();
       expect(cleaned).toEqual(["b", "a"]);
     });
   });
@@ -200,6 +213,7 @@ describe("For", () => {
         },
       );
       src(["x", "y", "z", "w"]);
+      flush();
       expect(texts(container)).toEqual(["x", "y", "z", "w"]);
     });
   });

@@ -1,4 +1,4 @@
-import { signal, effect } from "elements-kit/signals";
+import { signal, effect, flush } from "elements-kit/signals";
 
 test("runs immediately on creation", () => {
   const a = signal(1);
@@ -16,7 +16,9 @@ test("reruns when dependencies change", () => {
   const seen: number[] = [];
   const stop = effect(() => seen.push(a()));
   a(1);
+  flush();
   a(2);
+  flush();
   stop();
   expect(seen).toEqual([0, 1, 2]);
 });
@@ -31,5 +33,6 @@ test("stop() disposes — no more runs", () => {
   stop();
   a(1);
   a(2);
+  flush();
   expect(runs).toBe(1);
 });

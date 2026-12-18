@@ -3,7 +3,7 @@
 import { describe, it, expect, vi } from "vitest";
 import hydrator from "./astro-client";
 import { renderToString } from "../server";
-import { signal } from "../signals";
+import { signal, flush } from "../signals";
 
 async function island(app: () => unknown): Promise<HTMLElement> {
   const el = document.createElement("astro-island");
@@ -35,6 +35,7 @@ describe("astro-client hydrator", () => {
     await hydrator(el)(App, {}, {}, { client: "load" });
 
     s("b");
+    flush();
     expect(el.querySelector("p")!.textContent).toBe("b");
   });
 
@@ -68,6 +69,7 @@ describe("astro-client hydrator", () => {
     el.dispatchEvent(new Event("astro:unmount"));
 
     s("c");
+    flush();
     expect(el.querySelector("p")!.textContent).not.toBe("c");
   });
 

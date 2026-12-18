@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { signal, computed, effect } from "../signals";
+import { signal, computed, effect, flush } from "../signals";
 import { createElement, disposeElement } from "./element";
 import { slot } from "../slot";
 
@@ -56,6 +56,7 @@ describe("@slot — JSX props", () => {
 
     expect(el.querySelector("h1")?.textContent).toBe("initial");
     s("updated");
+    flush();
     expect(el.querySelector("h1")?.textContent).toBe("updated");
   });
 
@@ -142,6 +143,7 @@ describe("@slot — direct property assignment", () => {
     spy.mockClear();
     card.header = document.createElement("i");
     s(1);
+    flush();
     expect(spy).not.toHaveBeenCalled();
   });
 });

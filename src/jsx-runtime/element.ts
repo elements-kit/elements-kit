@@ -6,7 +6,7 @@ import {
   SVG_NAMESPACE,
   SvgElements,
 } from "./constants";
-import { effectScope, untracked } from "../signals";
+import { effectScope, runWithOwner, untracked } from "../signals";
 import { getRenderer } from "./renderer";
 import { attachDisposables } from "./dispose";
 import "../polyfill";
@@ -107,7 +107,7 @@ function createFunctionElement(
   let el: Element | DocumentFragment | null | undefined;
   let dispose!: () => void;
 
-  untracked(() => {
+  runWithOwner(undefined, () => {
     dispose = effectScope(() => {
       el = type(props);
       if (typeof ref === "function" && el instanceof Element) ref(el);
@@ -135,7 +135,7 @@ function createNodeElement(
   let el: Element | DocumentFragment | null | undefined;
   let dispose!: () => void;
 
-  untracked(() => {
+  runWithOwner(undefined, () => {
     dispose = effectScope(() => {
       applyProps(node, props);
       el = renderNode(node);

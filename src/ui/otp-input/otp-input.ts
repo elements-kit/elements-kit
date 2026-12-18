@@ -3,7 +3,7 @@ import {
   type Attributes,
   observedAttributes,
 } from "@/attributes.ts";
-import { computed, effect, signal } from "@/signals/index.ts";
+import { computed, effect, flush, signal } from "@/signals/index.ts";
 import { render } from "@/render.ts";
 import { on } from "@/utilities/event-listener.ts";
 import { HTMLElementBase, isBrowser } from "@/utilities/environment.ts";
@@ -308,6 +308,8 @@ export class XOtpInput extends HTMLElementBase {
       return;
     }
     this.value = next; // effect syncs input/form/validity + prevValue
+    // Now, so listeners of the events below read the new form value.
+    flush();
     this.#syncSelection();
     this.dispatchEvent(new Event("input", { bubbles: true }));
     this.dispatchEvent(new Event("change", { bubbles: true }));

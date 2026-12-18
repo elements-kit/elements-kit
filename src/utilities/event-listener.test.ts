@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { effect, effectScope, signal } from "@/signals/index.ts";
+import { effect, effectScope, signal, flush } from "@/signals/index.ts";
 import { on } from "./event-listener.ts";
 
 afterEach(() => {
@@ -64,6 +64,7 @@ describe("createEventListener", () => {
     expect(handler).toHaveBeenCalledTimes(1);
 
     target(el2);
+    flush();
 
     el1.dispatchEvent(new MouseEvent("click"));
     expect(handler).toHaveBeenCalledTimes(1); // old listener removed

@@ -1,5 +1,5 @@
 import { setRenderer } from "../jsx-runtime/renderer";
-import { setInertEffects } from "../signals/lib";
+import { setInertEffects } from "../signals/mode";
 import { escapeScriptJson } from "./escape";
 import { AsyncChunk, resolveChildChunks, serverJsx, SNode } from "./jsx";
 

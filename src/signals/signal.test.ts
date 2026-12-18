@@ -3,10 +3,11 @@ import {
   computed,
   effect,
   effectScope,
+  flush,
   onCleanup,
   signal,
   untracked,
-} from "./lib";
+} from "./index";
 
 describe("signal writes and reads", () => {
   it("should store and return value on read", () => {
@@ -85,6 +86,7 @@ describe("signal, effect and computed basics", () => {
       expect(runs).toBe(1);
       expect(total).toBe(0);
       value(1);
+      flush();
       expect(runs).toBe(2);
       expect(total).toBe(1000);
     });
@@ -101,9 +103,11 @@ describe("signal, effect and computed basics", () => {
 
       expect(runs).toBe(1);
       value(1);
+      flush();
       expect(runs).toBe(2);
       dispose();
       value(2);
+      flush();
       expect(runs).toBe(2);
     });
     test("Repeated signal reads clean up conditional dependencies", () => {
@@ -125,17 +129,22 @@ describe("signal, effect and computed basics", () => {
       expect(runs).toBe(1);
       expect(total).toBe(0);
       value(1);
+      flush();
       expect(runs).toBe(2);
       expect(total).toBe(1000);
       enabled(false);
+      flush();
       expect(runs).toBe(3);
       expect(total).toBe(0);
       value(2);
+      flush();
       expect(runs).toBe(3);
       enabled(true);
+      flush();
       expect(runs).toBe(4);
       expect(total).toBe(2000);
       value(3);
+      flush();
       expect(runs).toBe(5);
       expect(total).toBe(3000);
     });
@@ -145,6 +154,7 @@ describe("signal, effect and computed basics", () => {
           memo = computed(() => `Hello ${name()}`);
         expect(memo()).toBe("Hello John");
         name("Jake");
+        flush();
         expect(memo()).toBe("Hello Jake");
       });
     });
@@ -156,6 +166,7 @@ describe("signal, effect and computed basics", () => {
         effect(() => void (temp = `${memo()}!!!`));
         expect(temp!).toBe("Hello John!!!");
         name("Jake");
+        flush();
         expect(temp!).toBe("Hello Jake!!!");
       });
     });
@@ -166,6 +177,7 @@ describe("signal, effect and computed basics", () => {
         effect(() => void (temp = `unpure ${sign()}`));
         expect(temp!).toBe("unpure thoughts");
         sign("mind");
+        flush();
         expect(temp!).toBe("unpure mind");
       });
     });
@@ -176,6 +188,7 @@ describe("signal, effect and computed basics", () => {
         effect(() => void (temp = `unpure ${sign()()}`));
         expect(temp!).toBe("unpure thoughts");
         sign(() => "mind");
+        flush();
         expect(temp!).toBe("unpure mind");
       });
     });
@@ -189,6 +202,7 @@ describe("signal, effect and computed basics", () => {
         effect(() => void (temp = `unpure ${untracked(sign)}`));
         expect(temp!).toBe("unpure thoughts");
         sign("mind");
+        flush();
         expect(temp!).toBe("unpure thoughts");
       });
     });
@@ -206,6 +220,7 @@ describe("signal, effect and computed basics", () => {
           a(untracked(a) + b());
         });
         b(untracked(b) + 1);
+        flush();
         expect(count).toBe(3);
       });
     });
@@ -226,6 +241,7 @@ describe("signal, effect and computed basics", () => {
         expect(a()).toBe(1);
         expect(b()).toBe(0);
         a(2);
+        flush();
         expect(a()).toBe(2);
         expect(error!).toBeInstanceOf(Error);
         expect(error!.message).toBe("test");
@@ -252,10 +268,12 @@ describe("signal, effect and computed basics", () => {
         const sign = signal("thoughts");
         effect(() => {
           sign();
+          flush();
           onCleanup(() => (temp = "after"));
         });
         expect(temp).toBeUndefined();
         sign("mind");
+        flush();
         expect(temp).toBe("after");
       });
     });

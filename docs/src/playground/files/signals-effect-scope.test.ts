@@ -1,4 +1,4 @@
-import { signal, effect, effectScope } from "elements-kit/signals";
+import { signal, effect, effectScope, flush } from "elements-kit/signals";
 
 test("groups effects under one lifetime", () => {
   const a = signal(0);
@@ -10,6 +10,7 @@ test("groups effects under one lifetime", () => {
   });
   a(1);
   b(1);
+  flush();
   expect(seen).toEqual(["a:0", "b:0", "a:1", "b:1"]);
   stop();
 });
@@ -31,6 +32,7 @@ test("stop disposes every effect in the scope", () => {
   stop();
   a(1);
   a(2);
+  flush();
   expect(aRuns).toBe(1);
   expect(bRuns).toBe(1);
 });

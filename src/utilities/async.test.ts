@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { batch, effect, onCleanup, signal, untracked } from "@/signals/index.ts";
+import {
+  batch,
+  effect,
+  effectScope,
+  flush,
+  onCleanup,
+  signal,
+  untracked,
+} from "@/signals/index.ts";
 import { Async, async as asyncOp } from "./async.ts";
 import { createInterval } from "./interval.ts";
 
@@ -214,6 +222,7 @@ describe("Async", () => {
     op.start();
     expect(op.pending).toBe(true);
     id(2); // triggers re-run — new pending promise
+    flush();
     expect(op.pending).toBe(true);
     d.resolve(5);
     op.stop();
@@ -277,6 +286,7 @@ describe("Async", () => {
     op.run(2);
     await op;
     op.reset();
+    flush();
     stop();
     expect(values.at(-1)).toBeUndefined();
   });
@@ -467,6 +477,7 @@ describe("Async dropped runs", () => {
     const reasons = await unhandledRejections(() => {
       op.start();
       id(2);
+      flush();
       runs.get(1)!.reject(new Error("aborted"));
     });
     op.stop();
@@ -534,6 +545,7 @@ describe("Async: restart-when-idle effect + reset()", () => {
       expect(q.state).toBe("fulfilled");
       expect(q.value).toBe(i);
       q.reset();
+      flush();
       expect(log.starts).toBe(i + 1);
       expect(q.state).toBe("pending");
     }
@@ -543,7 +555,7 @@ describe("Async: restart-when-idle effect + reset()", () => {
     q.stop();
   });
 
-  it("reset() while pending restarts synchronously, repeatedly", async () => {
+  it("reset() while pending restarts on the next flush, repeatedly", async () => {
     const pending: ReturnType<typeof deferred<number>>[] = [];
     const q = asyncOp(() => {
       const d = deferred<number>();
@@ -554,6 +566,7 @@ describe("Async: restart-when-idle effect + reset()", () => {
     expect(q.state).toBe("pending");
     for (let i = 2; i <= 4; i++) {
       q.reset();
+      flush();
       expect(log.starts).toBe(i);
       expect(q.state).toBe("pending");
     }
@@ -595,9 +608,11 @@ describe("Async: restart-when-idle effect + reset()", () => {
     await q.catch(() => {});
     expect(q.state).toBe("rejected");
     q.reset();
+    flush();
     expect(log.starts).toBe(2);
     await q.catch(() => {});
     q.reset();
+    flush();
     expect(log.starts).toBe(3);
     await q.catch(() => {});
     stop();
@@ -611,6 +626,7 @@ describe("Async: restart-when-idle effect + reset()", () => {
     for (let i = 1; i <= 3; i++) {
       await q;
       q.reset();
+      flush();
       expect(log.starts).toBe(i + 1);
     }
     await q;
@@ -630,23 +646,28 @@ describe("Async: restart-when-idle effect + reset()", () => {
     expect(starts).toBe(1);
     await q;
     q.reset();
+    flush();
     expect(starts).toBe(2);
     q.reset();
+    flush();
     expect(starts).toBe(3);
     stop();
     q.stop();
   });
 
-  it("reset() inside batch() restarts once at batch end", async () => {
+  it("reset() inside batch() restarts once, on the flush after the batch", async () => {
     const q = asyncOp(async () => undefined);
     const { log, stop } = keepAlive(q);
     await q;
     batch(() => {
       q.reset();
+      flush();
       expect(log.starts).toBe(1);
     });
+    flush();
     expect(log.starts).toBe(2);
     batch(() => batch(() => q.reset()));
+    flush();
     expect(log.starts).toBe(3);
     stop();
     q.stop();
@@ -664,8 +685,10 @@ describe("Async: restart-when-idle effect + reset()", () => {
     });
     expect(starts).toBe(1);
     q.reset();
+    flush();
     expect(starts).toBe(2);
     q.reset();
+    flush();
     expect(starts).toBe(3);
     stop();
     q.stop();
@@ -681,6 +704,7 @@ describe("Async: restart-when-idle effect + reset()", () => {
     await q;
     seen.length = 0;
     q.reset();
+    flush();
     // One run per transition: the reset, then the restart.
     expect(seen).toEqual(["idle", "pending"]);
     expect(log.starts).toBe(2);
@@ -698,5 +722,43 @@ describe("Async: restart-when-idle effect + reset()", () => {
     await tick();
     expect(log.starts).toBe(1);
     expect(q.state).toBe("idle");
+  });
+});
+
+describe("async() run inside a scope", () => {
+  const pending = () => {
+    let resolve!: (value: string) => void;
+    const op = asyncOp(() => new Promise<string>((r) => (resolve = r)));
+    return { op, resolve: (value: string) => resolve(value) };
+  };
+
+  it("still gives its result after the scope is disposed", async () => {
+    const { op, resolve } = pending();
+    const stop = effectScope(() => {
+      op.run();
+    });
+    // Read once, so the derived value is cached before the scope goes.
+    expect(op()).toBeUndefined();
+    stop();
+    resolve("data");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(op.state).toBe("fulfilled");
+    expect(op.result).toBe("data");
+    expect(op()).toBe("data");
+  });
+
+  it("still gives its result after stop() and a disposed scope", async () => {
+    const { op, resolve } = pending();
+    const stop = effectScope(() => {
+      op.run();
+    });
+    expect(op()).toBeUndefined();
+    op.stop();
+    stop();
+    resolve("data");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(op.state).toBe("fulfilled");
+    expect(op.result).toBe("data");
+    expect(op()).toBe("data");
   });
 });

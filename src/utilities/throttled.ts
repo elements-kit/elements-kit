@@ -6,7 +6,7 @@ import { createTimeout } from "@/utilities/timeout.ts";
  * `interval` milliseconds.  A trailing-edge update is scheduled so the final
  * value is never lost.
  *
- * The initial value is read synchronously.
+ * The initial value is read synchronously; later changes are seen on the next flush.
  *
  * @example
  * ```ts

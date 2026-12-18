@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effect } from "@/signals/index.ts";
+import { effect, effectScope } from "@/signals/index.ts";
 import { promise, ReactivePromise } from "./promise.ts";
 
 describe("ReactivePromise", () => {
@@ -170,5 +170,23 @@ describe("promise()", () => {
     await cp.catch(() => {});
     stop();
     expect(results).toEqual([undefined, err]);
+  });
+});
+
+describe("promise() created in a scope", () => {
+  it("still gives its value after the scope is disposed", async () => {
+    let resolve!: (value: string) => void;
+    let p!: ReturnType<typeof promise<string>>;
+    const stop = effectScope(() => {
+      p = promise(new Promise<string>((r) => (resolve = r)));
+      // Read once, so the derived value is cached before the scope goes.
+      expect(p()).toBeUndefined();
+    });
+    stop();
+    resolve("data");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(p.state).toBe("fulfilled");
+    expect(p.result).toBe("data");
+    expect(p()).toBe("data");
   });
 });

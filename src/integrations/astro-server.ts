@@ -1,6 +1,6 @@
 import { createElement } from "@/jsx-runtime/element";
 import { setRenderer } from "@/jsx-runtime/renderer";
-import { setInertEffects } from "@/signals/lib";
+import { setInertEffects } from "@/signals/mode";
 import { renderToString } from "@/server";
 import { serverJsx, SNode } from "@/server/jsx";
 import { withSlotProps } from "./astro-slots";

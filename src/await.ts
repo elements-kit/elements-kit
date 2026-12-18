@@ -1,8 +1,11 @@
 import type { Children } from "@/jsx-runtime/children";
 import type { Props } from "@/jsx-runtime/infer";
-import { ASYNC_REGION, effectsInert } from "@/signals/lib";
+import { effectsInert } from "@/signals/mode";
 import { isReactivePromiseLike, promise } from "@/utilities/promise";
 import { isAsyncLike } from "@/utilities/async";
+
+/** @internal Brand on a region the server rendered as an async insertion point. */
+export const ASYNC_REGION = Symbol.for("elements-kit.async-region");
 
 interface AwaitableLike {
   state: "idle" | "pending" | "fulfilled" | "rejected";

@@ -3,7 +3,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToString } from "../server";
 import { hydrate } from "./index";
-import { signal } from "../signals";
+import { signal, flush } from "../signals";
 import type { Props } from "../jsx-runtime/infer";
 import { promise } from "../utilities/promise";
 import { For } from "../for";
@@ -62,6 +62,7 @@ describe("hydrate — DOM adoption", () => {
 
     expect(container.querySelector("div")!.textContent).toBe("v");
     s("w");
+    flush();
     expect(container.querySelector("div")!.textContent).toBe("w");
   });
 
@@ -111,6 +112,7 @@ describe("hydrate — For lists", () => {
 
     items([...make(), { id: 3, t: "c" }]);
 
+    flush();
     const after = [...container.querySelectorAll("li")];
     expect(after.map((li) => li.textContent)).toEqual(["a", "b", "c"]);
     expect(after[0]).toBe(before[0]);
@@ -170,6 +172,7 @@ describe("hydrate — disposal", () => {
 
     const { dispose } = hydrate(container, app);
     s("w");
+    flush();
     expect(container.querySelector("div")!.textContent).toBe("w");
 
     dispose();
@@ -177,6 +180,7 @@ describe("hydrate — disposal", () => {
     // detaches the binding — later writes never reach the DOM.
     expect(container.querySelector("div")!.textContent).toBe("");
     s("z");
+    flush();
     expect(container.querySelector("div")!.textContent).toBe("");
   });
 });

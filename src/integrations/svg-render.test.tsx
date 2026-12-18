@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from "vitest";
 import { jsx, Fragment } from "../jsx-runtime";
 import { renderToString } from "../server";
 import { hydrate } from "../hydrate";
-import { signal } from "../signals";
+import { signal, flush } from "../signals";
 import { generateModule } from "./svg";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -77,6 +77,7 @@ describe("client rendering", () => {
     const el = compile(CLOSE)({ fill: color });
     expect(el.getAttribute("fill")).toBe("red");
     color("blue");
+    flush();
     expect(el.getAttribute("fill")).toBe("blue");
   });
 });
@@ -143,6 +144,7 @@ describe("hydration", () => {
     hydrate(container, app);
 
     markup('<circle r="1"/>');
+    flush();
     expect(container.querySelector("circle")!.namespaceURI).toBe(SVG_NS);
   });
 

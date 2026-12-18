@@ -44,7 +44,7 @@ describe("visualViewport", () => {
     // under test, so the effect has to come from that same fresh graph — a
     // statically imported one subscribes to a runtime nothing here writes to.
     const { visualViewport } = await import("./visual-viewport.ts");
-    const { effect, effectScope } = await import("@/signals/index.ts");
+    const { effect, effectScope, flush } = await import("@/signals/index.ts");
 
     const seen: number[] = [];
     effectScope(() => {
@@ -54,6 +54,7 @@ describe("visualViewport", () => {
     // The keyboard: a resize with no scroll.
     vv.height = 460;
     vv.dispatchEvent(new Event("resize"));
+    flush();
     expect(seen.at(-1)).toBe(460);
 
     // Sliding inside the layout viewport: a scroll with no resize.

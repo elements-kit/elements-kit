@@ -3,11 +3,12 @@ import {
   computed,
   effect,
   effectScope,
+  flush,
   onCleanup,
   signal,
   trigger,
   untracked,
-} from "./lib";
+} from "./index";
 import type { Signal } from "./index";
 
 describe("computed basics", () => {
@@ -148,11 +149,13 @@ describe("computed basics", () => {
     expect(memoB).toHaveBeenCalledTimes(1);
 
     $x(20);
+    flush();
     expect(value).toBe(30);
     expect(memoA).toHaveBeenCalledTimes(2);
     expect(memoB).toHaveBeenCalledTimes(1);
 
     $y(20);
+    flush();
     expect(value).toBe(40);
     expect(memoA).toHaveBeenCalledTimes(2);
     expect(memoB).toHaveBeenCalledTimes(2);
@@ -227,6 +230,7 @@ describe("computed propagation", () => {
   function forceSet<T>(s: Signal<T>, v: T) {
     if (untracked(() => s()) === v) trigger(s);
     else s(v);
+    flush();
   }
 
   const inScope = (fn: () => void) => effectScope(fn)();
@@ -253,6 +257,7 @@ describe("computed propagation", () => {
         });
         seq = "";
         a1(true);
+        flush();
         expect(seq).toBe("b1b2c1");
       });
     });
@@ -272,6 +277,7 @@ describe("computed propagation", () => {
         });
         gcount = 0;
         d(1);
+        flush();
         expect(gcount).toBe(1);
       });
     });
@@ -292,6 +298,7 @@ describe("computed propagation", () => {
         });
         hcount = 0;
         d(1);
+        flush();
         expect(hcount).toBe(1);
       });
     });
@@ -337,6 +344,7 @@ describe("computed propagation", () => {
         expect(order).toBe("t1c1c2");
         order = "";
         s1(1);
+        flush();
         expect(order).toBe("t1c2c1");
       });
     });
@@ -365,6 +373,7 @@ describe("computed propagation", () => {
         });
         order = "";
         s1(1);
+        flush();
         expect(order).toBe("t1c2c2_1c1");
       });
     });
@@ -393,6 +402,7 @@ describe("computed propagation", () => {
       inScope(() => {
         init();
         t(5);
+        flush();
         expect(fevals).toBe(1);
         expect(f()).toBe(5);
       });
@@ -423,6 +433,7 @@ describe("computed propagation", () => {
         i(false);
         fevals = 0;
         e(5);
+        flush();
         expect(fevals).toBe(1);
       });
     });
@@ -451,11 +462,13 @@ describe("computed propagation", () => {
 
         order = "";
         a(-1);
+        flush();
         expect(order).toBe("bcd");
         expect(c()).toBe(9);
 
         order = "";
         a(0);
+        flush();
         expect(order).toBe("bcd");
         expect(c()).toBe(1);
       });
@@ -484,8 +497,10 @@ describe("computed propagation", () => {
           count++;
         });
         s2(true);
+        flush();
         expect(count).toBe(2);
         s1(2);
+        flush();
         expect(count).toBe(3);
       });
     });
@@ -505,6 +520,7 @@ describe("computed propagation", () => {
           c1();
         });
         s1(2);
+        flush();
         expect(count).toBe(1);
       });
     });
@@ -528,6 +544,7 @@ describe("computed propagation", () => {
         });
         order = "";
         s1(false);
+        flush();
         expect(order).toBe("t1t2c1");
       });
     });
@@ -555,9 +572,11 @@ describe("computed propagation", () => {
         });
         order = "";
         s1(2);
+        flush();
         expect(order).toBe("c1t1");
         order = "";
         s1(3);
+        flush();
         expect(order).toBe("c1t1t2c2");
       });
     });
@@ -584,6 +603,7 @@ describe("computed propagation", () => {
         });
         order = "";
         s1(2);
+        flush();
         expect(order).toBe("t1c1c2c3");
       });
     });
@@ -615,7 +635,19 @@ describe("dormant computed chains", () => {
       );
       applyEffect(tick, () => void runs.Y++);
     });
-    return { runs, m1, setRead: read, setTick: tick, dispose };
+    const flushed =
+      <T,>(sig: Signal<T>) =>
+      (v: T) => {
+        sig(v);
+        flush();
+      };
+    return {
+      runs,
+      m1,
+      setRead: flushed(read),
+      setTick: flushed(tick),
+      dispose,
+    };
   }
 
   it("a computed that loses and regains its reader twice still dies with its scope's effects", () => {
@@ -674,6 +706,7 @@ describe("dormant computed chains", () => {
     });
     expect(cleaned).toEqual([]);
     tick(1);
+    flush();
     expect(cleaned).toEqual(["sibling1"]);
     dispose();
     expect(cleaned).toEqual(["sibling1", "sibling2"]);
@@ -749,8 +782,10 @@ describe("a computed disposing its own scope mid-evaluation", () => {
     });
     expect(runs).toBe(1);
     n(1);
+    flush();
     expect(runs).toBe(2);
     n(2);
+    flush();
     expect(runs).toBe(2);
   });
 
@@ -770,9 +805,11 @@ describe("a computed disposing its own scope mid-evaluation", () => {
     expect(seen).toEqual([0]);
     expect(computes).toBe(1);
     n(1);
+    flush();
     expect(computes).toBe(2);
     expect(seen).toEqual([0]);
     n(2);
+    flush();
     expect(computes).toBe(2);
     expect(seen).toEqual([0]);
   });
@@ -801,9 +838,11 @@ describe("a computed disposing its own scope mid-evaluation", () => {
     expect(runs).toBe(1);
     expect(siblingRuns).toBe(1);
     n(1);
+    flush();
     expect(runs).toBe(2);
     expect(siblingRuns).toBe(2);
     n(2);
+    flush();
     expect(runs).toBe(2);
     expect(siblingRuns).toBe(3);
     expect(sibling()).toBe(20);
@@ -821,10 +860,12 @@ describe("a computed disposing its own scope mid-evaluation", () => {
       applyEffect(memo, () => {});
     });
     n(1);
+    flush();
     expect(runs).toBe(2);
     expect(memo()).toBe(1);
     dispose();
     n(2);
+    flush();
     expect(runs).toBe(2);
   });
 });
@@ -868,8 +909,11 @@ describe("children recreated on each evaluation", () => {
   ) {
     for (let i = 1; i <= times; i++) {
       setP(false);
+      flush();
       setN(i % 2);
+      flush();
       setP(true);
+      flush();
     }
   }
 
@@ -927,7 +971,10 @@ describe("child computed recreated on each evaluation", () => {
   }
 
   function alternate(setN: (v: number) => void, times: number) {
-    for (let i = 1; i <= times; i++) setN(i % 2);
+    for (let i = 1; i <= times; i++) {
+      setN(i % 2);
+      flush();
+    }
   }
 
   it("child runs per round stay bounded; nothing runs after dispose", () => {
@@ -956,7 +1003,10 @@ describe("owner that recreates a child", () => {
   }
 
   function alternate(setN: (v: number) => void, times: number) {
-    for (let i = 1; i <= times; i++) setN(i % 2);
+    for (let i = 1; i <= times; i++) {
+      setN(i % 2);
+      flush();
+    }
   }
 
   it("runs once per write, with constant child cost; nothing runs after dispose", () => {
@@ -1110,6 +1160,7 @@ describe("computeds created inside untracked", () => {
       effect(() => log.push(memo()));
     });
     g(2);
+    flush();
     expect(log).toEqual([10, 20]);
     stop();
   });
@@ -1142,9 +1193,11 @@ describe("plain writes and computed reads", () => {
     count(4);
     expect(untracked(m)).toBe(8);
     expect(m()).toBe(8);
+    flush();
     expect(effectLog).toEqual([0, 8]);
 
     count(10);
+    flush();
     expect(m()).toBe(20);
     expect(effectLog).toEqual([0, 8, 20]);
     stop();

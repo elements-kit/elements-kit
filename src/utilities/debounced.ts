@@ -6,6 +6,7 @@ import { createTimeout } from "@/utilities/timeout.ts";
  * milliseconds of silence (i.e. no new values from `getter`).
  *
  * The initial value is read synchronously, so the computed is never undefined.
+ * The delay counts from the flush after a change.
  *
  * @example
  * ```ts

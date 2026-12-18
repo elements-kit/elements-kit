@@ -1,7 +1,7 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource elements-kit */
 import { describe, it, expect, vi } from "vitest";
-import { signal, effect } from "../signals";
+import { signal, effect, flush } from "../signals";
 import { createElement, disposeElement } from "./element";
 import { For } from "@/for";
 import { Fragment } from "./fragment";
@@ -61,6 +61,7 @@ describe("Fragment (<>...</>) — JSX syntax", () => {
     spy.mockClear();
     dispose();
     s(1);
+    flush();
     expect(spy).not.toHaveBeenCalled();
   });
 
@@ -96,6 +97,7 @@ describe("Fragment (<>...</>) — JSX syntax", () => {
     spy2.mockClear();
     dispose();
     s(1);
+    flush();
     expect(spy1).not.toHaveBeenCalled();
     expect(spy2).not.toHaveBeenCalled();
   });
@@ -129,6 +131,7 @@ describe("Fragment (<>...</>) — JSX syntax", () => {
     spy.mockClear();
     dispose();
     s(1);
+    flush();
     expect(spy).not.toHaveBeenCalled();
   });
 
@@ -156,6 +159,7 @@ describe("Fragment (<>...</>) — JSX syntax", () => {
     spy.mockClear();
     dispose();
     s(1);
+    flush();
     expect(spy).not.toHaveBeenCalled();
   });
 
@@ -193,6 +197,7 @@ describe("Fragment (<>...</>) — JSX syntax", () => {
     expect(host.textContent).toBe("A");
 
     s("B");
+    flush();
     expect(host.textContent).toBe("B");
 
     const dispose = (frag as any)[Symbol.dispose] as () => void;
@@ -200,6 +205,7 @@ describe("Fragment (<>...</>) — JSX syntax", () => {
     // After dispose the slot clears its content; subsequent writes have no effect.
     const afterDispose = host.textContent;
     s("C");
+    flush();
     expect(host.textContent).toBe(afterDispose);
   });
 
@@ -239,6 +245,7 @@ describe("Fragment (<>...</>) — JSX syntax", () => {
     spy.mockClear();
     disposeElement(parent);
     s(1);
+    flush();
     expect(spy).not.toHaveBeenCalled();
   });
 });
@@ -282,6 +289,7 @@ describe("Fragment html — raw HTML region", () => {
     expect(host.querySelector("b")!.textContent).toBe("a");
 
     html("<i>b</i>");
+    flush();
     expect(host.querySelector("b")).toBeNull();
     expect(host.querySelector("i")!.textContent).toBe("b");
   });
@@ -324,6 +332,7 @@ describe("Fragment html — raw HTML region", () => {
     dispose();
 
     html("<i>c</i>");
+    flush();
     expect(host.querySelector("i")).toBeNull();
   });
 });
@@ -421,6 +430,7 @@ describe("Fragment html ns — foreign content", () => {
     );
 
     markup('<circle r="1"/>');
+    flush();
     expect(host.querySelector("path")).toBeNull();
     expect(host.querySelector("circle")!.namespaceURI).toBe(SVG_NS);
   });

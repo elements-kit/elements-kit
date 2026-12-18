@@ -44,14 +44,14 @@ import { signal } from "elements-kit/signals";
 const count = signal(0);
 
 count();    // Read → 0
-count(5);   // Write — notify all dependents
+count(5);   // Write — queues the effects that read it
 ---
 import { signal } from "elements-kit/signals";
 
 const count = signal(0);
 
 count();    // Read → 0
-count(5);   // Write — notify all dependents
+count(5);   // Write — queues the effects that read it
 count();    // Read → 5
 ```
 
@@ -65,7 +65,7 @@ name("Bob");     // write
 name();          // "Bob"
 ```
 
-Signals are synchronous — every write immediately notifies dependents.
+A write takes effect at once: the next read of the signal, or of a `computed` over it, returns the new value. Effects that read it run a moment later — see [effect](#effect).
 
 <Callout type="warn" title={<>Reactive children need <code>() ={">"}</code></>}>
 In JSX, signal/computed values must be wrapped in a function:
@@ -136,7 +136,7 @@ A `computed` is read-only — you can only call it with no arguments.
 
 ## effect
 
-An `effect` runs a side effect whenever its signal dependencies change. It runs **immediately** on creation to collect dependencies, then re-runs on every change. Returns a stop function. If it writes a signal it read, it runs again once it finishes if that value changed, until its deps settle.
+An `effect` runs a side effect whenever its signal dependencies change. It runs **immediately** on creation to collect dependencies. After that, a change queues it, and queued effects run together on a microtask. Returns a stop function.
 
 ```ts magic-move
 import { signal, effect } from "elements-kit/signals";
@@ -160,8 +160,9 @@ const stop = effect(() => {
   console.log("count:", count()); // count: 0
 });
 
-count(1); // → count: 1
-count(2); // → count: 2
+count(1);
+count(2);
+// on the next microtask → count: 2
 ---
 import { signal, effect } from "elements-kit/signals";
 
@@ -171,15 +172,16 @@ const stop = effect(() => {
   console.log("count:", count()); // count: 0
 });
 
-count(1); // → count: 1
-count(2); // → count: 2
+count(1);
+count(2);
+// on the next microtask → count: 2
 
 stop();   // Dispose — no more logs
 ```
 
 ```ts twoslash
 // @noErrors
-import { signal, effect } from "elements-kit/signals";
+import { signal, effect, flush } from "elements-kit/signals";
 
 const theme = signal("light");
 
@@ -189,12 +191,21 @@ const stop = effect(() => {
   document.body.dataset.theme = theme();
 });
 
-theme("dark"); // body.dataset.theme = "dark"
+theme("dark");
+flush();       // body.dataset.theme = "dark"
 
 stop();        // Unsubscribe — no more updates
 ```
 
 Effects track dependencies **dynamically** — only the signals actually read during the last run are tracked.
+
+Several writes before the microtask run the effect once, with the latest values. An effect that writes a signal it read is queued again and runs later in the same pass, until what it read stops changing.
+
+<Callout type="warn" title="An effect that never settles never ends">
+There is no loop guard. An effect that writes a new value to a signal it reads on every run keeps the pass going forever. Write only toward a value that stops changing.
+</Callout>
+
+What the function returns is ignored. Register teardown with [`onCleanup`](#oncleanup).
 
 <Callout type="warn" title="Reading signals outside effects">
 Signals only trigger updates when read inside a reactive context (effect, computed, or reactive JSX). Reading outside gives you the current value but won't re-run:
@@ -229,13 +240,16 @@ const stop = effectScope(() => {
   effect(() => console.log("page:", page()));
 });
 
-user("Bob");   // → user: Bob
-page("/about"); // → page: /about
+user("Bob");
+page("/about");
+// on the next microtask → user: Bob, page: /about
 
 stop(); // Both effects disposed — silence
 ```
 
 Use `effectScope` when you want to start and stop a group of related effects together — e.g. tied to a component's lifetime.
+
+A scope tracks nothing itself. Signals read directly in its function do not make it, or an effect around it, run again.
 
 <Callout type="info" title="JSX already scopes for you">
 Function components, intrinsic elements, fragments, and `<For>` items each create their own `effectScope`. You only need to create one by hand in custom-element lifecycle hooks or other non-JSX entry points — see [Scopes & cleanup](/scopes/).
@@ -265,10 +279,12 @@ effect(() => {
   onCleanup(() => controller.abort());
 });
 
-url("/api/other"); // previous fetch aborted, new one starts
+url("/api/other"); // on the next microtask: previous fetch aborted, new one starts
 ```
 
 `onCleanup` works at **any call depth** inside the effect — you can call it anywhere without passing anything down.
+
+Cleanups run newest first. Effects and scopes created inside are disposed before the cleanups of the one that holds them.
 
 You can use `onCleanup` inside a `computed` getter to manage resources that need cleanup (like timers or subscriptions). The cleanup runs **before the computed re-evaluates** (when dependencies change), and also when the computed loses its last subscriber (to prevent resource leaks).
 
@@ -298,10 +314,10 @@ This ensures that any resources created inside the computed are always cleaned u
 
 ## batch
 
-Defers all signal notifications until the batch completes. Use it to group multiple writes into a single update pass — avoids intermediate re-renders.
+Holds effects back until the function returns, even if something inside calls [`flush`](#flush). Writes are already grouped per microtask, so you need `batch` only around code that flushes.
 
 ```ts
-import { signal, effect, batch } from "elements-kit/signals";
+import { signal, effect, batch, flush } from "elements-kit/signals";
 
 const x = signal(1);
 const y = signal(2);
@@ -309,15 +325,38 @@ const y = signal(2);
 effect(() => console.log(x(), y()));
 // → 1 2  (initial run)
 
-// Without batch: effect would run twice (once per write)
 batch(() => {
   x(10);
+  flush(); // held: the effect does not see x without y
   y(20);
 });
-// → 10 20  (single run)
+// on the next microtask → 10 20  (single run)
 ```
 
 <Playground example="signals-batch.test" />
+
+---
+
+## flush
+
+Runs queued effects now instead of on the next microtask. Call it when the next line needs what an effect produces — a DOM measurement, focus, a test assertion.
+
+```ts
+import { signal, effect, flush } from "elements-kit/signals";
+
+const open = signal(false);
+const panel = document.querySelector("dialog")!;
+
+effect(() => {
+  if (open()) panel.show();
+});
+
+open(true);
+flush();
+panel.getBoundingClientRect(); // measured while open
+```
+
+`flush` does nothing inside a `batch` or an effect, and while effects are halted after an error.
 
 ---
 
@@ -339,9 +378,11 @@ effect(() => {
   console.log("secret:", untracked(() => secret()));
 });
 
-count(1);    // triggers re-run
+count(1);    // queues a re-run
 secret("x"); // silent — not a dependency
 ```
+
+`untracked` changes tracking only. An effect created inside it still belongs to the surrounding effect or scope and stops with it.
 
 <Callout type="warn" title="Mutating vs. reassigning">
 Arrays and objects are passed by reference. Mutating them (`push`, `pop`, `arr[0] = x`) doesn't notify subscribers — the signal value (reference) hasn't changed.
@@ -385,6 +426,74 @@ trigger(user);
 </Callout>
 
 <Playground example="signals-untracked.test" />
+
+---
+
+## Errors
+
+An effect that throws on its first run throws from `effect()`. On a later run the write does not throw: the error comes out of the pass that ran the effect — from `flush()` if you called it, otherwise as an uncaught error.
+
+An error nothing catches **halts** effects: the ones still waiting are dropped and none run until you call `resetHalt()`. Signals and computeds keep working, and writes made meanwhile are kept.
+
+```ts
+import { signal, effect, flush, resetHalt } from "elements-kit/signals";
+
+const step = signal(0);
+
+effect(() => {
+  if (step() === 1) throw new Error("bad step");
+});
+
+step(1);
+try {
+  flush();
+} catch (error) {
+  // report it, then let effects run again
+  resetHalt();
+}
+```
+
+`errorBoundary(fn, fallback)` keeps an error local. It returns an accessor for what `fn` returns, or for what `fallback` returns while anything created in `fn` is failing. Nothing is thrown and nothing halts.
+
+```ts
+import { signal, effect, errorBoundary } from "elements-kit/signals";
+
+const step = signal(0);
+
+const view = errorBoundary(
+  () => {
+    effect(() => {
+      if (step() === 1) throw new Error("bad step");
+    });
+    return "ready";
+  },
+  (error, reset) => `failed: ${(error() as Error).message}`,
+);
+
+effect(() => console.log(view())); // ready
+step(1); // on the next microtask → failed: bad step
+```
+
+`error()` is the latest error and `reset()` runs what failed again. A `computed` that throws rethrows the same error on each read until one of its dependencies changes.
+
+---
+
+## Owners
+
+Whatever is running — an effect, a scope, a computed — is the **owner** of the effects, scopes and computeds created during that run. Disposing or re-running the owner disposes them. A computed whose owner is gone keeps its last value and stops updating.
+
+`getOwner()` returns the current owner. `runWithOwner(owner, fn)` runs `fn` under another one, with tracking off. Pass `undefined` to create something that no one owns and that lives until you stop it:
+
+```ts
+import { effect, effectScope, runWithOwner } from "elements-kit/signals";
+
+effect(() => {
+  // Survives this effect's re-runs; ends only when `stop` is called.
+  const stop = runWithOwner(undefined, () => effectScope(() => { /* … */ }));
+});
+```
+
+[`render`](/scopes) and `<For>` items already do this for you.
 
 ---
 

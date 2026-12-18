@@ -1,4 +1,4 @@
-import { signal, effect, onCleanup } from "elements-kit/signals";
+import { signal, effect, onCleanup, flush } from "elements-kit/signals";
 
 test("runs before each rerun", () => {
   const a = signal(0);
@@ -9,7 +9,9 @@ test("runs before each rerun", () => {
     onCleanup(() => events.push(`cleanup:${v}`));
   });
   a(1);
+  flush();
   a(2);
+  flush();
   stop();
   expect(events).toEqual([
     "run:0",

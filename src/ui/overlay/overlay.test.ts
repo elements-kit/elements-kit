@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effectScope } from "@/signals/index.ts";
+import { effectScope, flush } from "@/signals/index.ts";
 import { AUTO, OverlayBox } from "./overlay.ts";
 
 /** A rect-mocked `.x-overlay` dialog (happy-dom has no layout). */
@@ -94,6 +94,7 @@ describe("OverlayBox", () => {
     o.y = 140;
     o.w = 300;
     o.h = 200;
+    flush();
     expect(channel(el, "--x")).toBe("120px");
     expect(channel(el, "--y")).toBe("140px");
     expect(el.style.width).toBe("300px");
@@ -106,7 +107,9 @@ describe("OverlayBox", () => {
     const el = overlayEl();
     const o = new OverlayBox(el);
     o.w = 300;
+    flush();
     o.w = AUTO;
+    flush();
     expect(el.style.width).toBe("");
     o.dispose();
     el.remove();
@@ -125,8 +128,10 @@ describe("OverlayBox", () => {
     const el = overlayEl();
     const o = new OverlayBox(el);
     o.w = 300;
+    flush();
     el.style.width = "50%";
     o.w = AUTO;
+    flush();
     expect(el.style.width).toBe("50%");
     o.dispose();
     el.remove();
@@ -137,8 +142,10 @@ describe("OverlayBox", () => {
     const o = new OverlayBox(el);
     o.x = 100;
     o.displacement.x = 25;
+    flush();
     expect(channel(el, "--dx")).toBe("25px");
     o.displacement.apply();
+    flush();
     expect(channel(el, "--x")).toBe("125px");
     expect(channel(el, "--dx")).toBe("");
     o.dispose();
@@ -149,8 +156,10 @@ describe("OverlayBox", () => {
     const el = overlayEl();
     const o = new OverlayBox(el);
     o.x = 10;
+    flush();
     o.dispose();
     o.x = 20;
+    flush();
     expect(channel(el, "--x")).toBe("10px");
     el.remove();
   });
@@ -164,10 +173,12 @@ describe("OverlayBox lifetime", () => {
       o = new OverlayBox(el);
     });
     o.x = 10;
+    flush();
     expect(channel(el, "--x")).toBe("10px");
     stop();
     // Its projection effects are gone: writes no longer reach the element.
     o.x = 30;
+    flush();
     expect(channel(el, "--x")).toBe("10px");
   });
 
@@ -175,9 +186,11 @@ describe("OverlayBox lifetime", () => {
     const el = overlayEl();
     const o = new OverlayBox(el);
     o.x = 5;
+    flush();
     expect(channel(el, "--x")).toBe("5px");
     o.dispose();
     o.x = 6;
+    flush();
     expect(channel(el, "--x")).toBe("5px");
   });
 

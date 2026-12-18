@@ -37,7 +37,7 @@ Package manager: **pnpm 10.33**, workspaces defined in [pnpm-workspace.yaml](pnp
 ## Quality bars
 
 - **TypeScript**: strict. `noUncheckedIndexedAccess`. No `any` in public API. Public types exported alongside values.
-- **Tests**: vitest + happy-dom. Every utility, JSX runtime file, signals primitive, and decorator has a colocated test. Coverage expectation: behavioral (API contract, cleanup firing order, reactive-read tracking, edge cases like nested batches, effect re-entry).
+- **Tests**: vitest + happy-dom. Every utility, JSX runtime file, signals primitive, and decorator has a colocated test. Coverage expectation: behavioral (API contract, cleanup firing order, reactive-read tracking, edge cases like nested batches, effect re-entry). Effects re-run on a microtask: call `flush()` after a write before asserting on what an effect did, and reset a halt left by a test that throws (`resetHalt(); flush()` in `afterEach`).
 - **Dependencies**: exactly one runtime dep (`dom-expressions`). React is `peerDependencies` and optional.
 - **Bundle shape**: subpath imports are tree-shakeable. Each utility module ships as its own entry so consumers pay only for what they import.
 - **No cycles**: utilities must follow the graph in [src/utilities/README.md](src/utilities/README.md). Add to the graph when introducing a new module.

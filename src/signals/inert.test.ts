@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
-import { computed, effect, setInertEffects, signal } from "./lib";
+import { computed, effect, flush, signal } from "./index";
+import { setInertEffects } from "./mode";
 
 describe("inert effects (server-render snapshot mode)", () => {
   it("does not execute effect bodies while inert", () => {
@@ -22,6 +23,7 @@ describe("inert effects (server-render snapshot mode)", () => {
     try {
       effect(body);
       s(1);
+      flush();
       expect(body).not.toHaveBeenCalled();
     } finally {
       setInertEffects(prev);
@@ -54,6 +56,7 @@ describe("inert effects (server-render snapshot mode)", () => {
       seen.push(s());
     });
     s(1);
+    flush();
     stop();
     expect(seen).toEqual([0, 1]);
   });

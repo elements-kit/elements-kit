@@ -4,12 +4,24 @@ import {
   computed,
   effect,
   effectScope,
+  flush,
+  resetHalt,
   signal,
   untracked,
-} from "./lib";
+} from "./index";
+
+// A leftover halt would block every later test.
+afterEach(() => {
+  resetHalt();
+  try {
+    flush();
+  } catch {
+    // a leftover throwing effect must not fail the hook
+  }
+});
 
 describe("errors on recompute", () => {
-  // A getter that throws surfaces from the write; the scheduler keeps running.
+  // A getter that throws surfaces from flush; after resetHalt the scheduler keeps running.
 
   type User = { id: number };
 
@@ -21,7 +33,7 @@ describe("errors on recompute", () => {
     });
   }
 
-  it("the error surfaces from the write; later writes still flush", () => {
+  it("the error surfaces from flush; after resetHalt later writes still flush", () => {
     const log: string[] = [];
     const users = signal<User[]>([{ id: 1 }]);
     const beat = signal(0);
@@ -43,9 +55,12 @@ describe("errors on recompute", () => {
     expect(log).toEqual(["beat=0", "sel=1"]);
     log.length = 0;
 
-    expect(() => users([])).toThrow("Cannot read properties of undefined");
+    users([]);
+    expect(() => flush()).toThrow("Cannot read properties of undefined");
+    resetHalt();
 
     beat(1);
+    flush();
     expect(log).toEqual(["beat=1"]);
   });
 
@@ -59,7 +74,8 @@ describe("errors on recompute", () => {
       });
     });
     expect(values).toEqual([1]);
-    expect(() => users([])).toThrow("Cannot read properties of undefined");
+    users([]);
+    expect(() => flush()).toThrow("Cannot read properties of undefined");
     expect(values).toEqual([1]);
   });
 });
@@ -82,7 +98,7 @@ describe("effect error phases", () => {
     errorSpy.mockRestore();
   });
 
-  it("a throw before the apply step propagates, is never logged, and skips the apply", () => {
+  it("a throw before the apply step surfaces from flush, is never logged, and skips the apply", () => {
     const log: string[] = [];
     const beat = signal(0);
     const armed = signal(false);
@@ -104,11 +120,14 @@ describe("effect error phases", () => {
     expect(log).toEqual(["beat=0", "effect ran"]);
     log.length = 0;
 
-    expect(() => armed(true)).toThrow("boom-compute");
+    armed(true);
+    expect(() => flush()).toThrow("boom-compute");
     expect(errorSpy).not.toHaveBeenCalled();
     expect(log).toEqual([]);
+    resetHalt();
 
     beat(1);
+    flush();
     expect(log).toEqual(["beat=1"]);
   });
 
@@ -134,13 +153,15 @@ describe("effect error phases", () => {
       source(1);
       source(2);
     });
+    flush();
     expect(ran).toEqual([0, 2]);
 
-    expect(() => source(1)).toThrow("transient");
+    source(1);
+    expect(() => flush()).toThrow("transient");
     expect(ran).toEqual([0, 2]);
   });
 
-  it("a throw in the apply step surfaces from the write; other effects keep running", () => {
+  it("a throw in the apply step surfaces from flush; after resetHalt other effects keep running", () => {
     const log: string[] = [];
     const beat = signal(0);
     const armed = signal(false);
@@ -154,18 +175,23 @@ describe("effect error phases", () => {
       });
     });
     log.length = 0;
-    expect(() => armed(true)).toThrow("boom-effect");
+    armed(true);
+    expect(() => flush()).toThrow("boom-effect");
+    resetHalt();
     beat(1);
+    flush();
     expect(log).toEqual(["beat=1"]);
     // The throwing effect is still subscribed and recovers.
     armed(false);
-    expect(() => armed(true)).toThrow("boom-effect");
+    flush();
+    armed(true);
+    expect(() => flush()).toThrow("boom-effect");
   });
 
 });
 
 describe("uncaught effect errors", () => {
-  // An uncaught effect error reaches the writer; scheduling continues.
+  // An uncaught effect error surfaces from flush; scheduling continues after resetHalt.
 
   const applyEffect = <T>(compute: () => T, apply: (v: T) => void) =>
     effect(() => {
@@ -182,8 +208,11 @@ describe("uncaught effect errors", () => {
         seen.push(v);
       });
     });
-    expect(() => a(1)).toThrow("boom");
+    a(1);
+    expect(() => flush()).toThrow("boom");
+    resetHalt();
     a(2);
+    flush();
     expect(seen).toEqual([0, 2]);
     stop();
   });
@@ -199,8 +228,11 @@ describe("uncaught effect errors", () => {
       applyEffect(c, (v) => void seenC.push(v));
     });
     seenC.length = 0;
-    expect(() => a(1)).toThrow("tracked boom");
+    a(1);
+    expect(() => flush()).toThrow("tracked boom");
+    resetHalt();
     c(3);
+    flush();
     expect(seenC).toEqual([3]);
     stop();
   });
@@ -217,7 +249,7 @@ describe("uncaught effect errors", () => {
 });
 
 describe("falsy thrown values", () => {
-  // The exact thrown value reaches a try/catch reader and the writer.
+  // The exact thrown value reaches a try/catch reader and flush.
 
   function isInternalWrapper(v: unknown): boolean {
     return v instanceof Error && "source" in v;
@@ -282,7 +314,7 @@ describe("falsy thrown values", () => {
     });
   });
 
-  describe("the writer receives the exact value an effect threw", () => {
+  describe("flush rethrows the exact value an effect threw", () => {
     function throwInCompute(thrown: unknown) {
       const armed = signal(false);
       let received: unknown = "NOT_CALLED";
@@ -291,8 +323,9 @@ describe("falsy thrown values", () => {
           if (armed()) throw thrown;
         });
       });
+      armed(true);
       try {
-        armed(true);
+        flush();
       } catch (err) {
         received = err;
       }
@@ -300,19 +333,19 @@ describe("falsy thrown values", () => {
       return received;
     }
 
-    it("throw undefined → writer catches undefined", () => {
+    it("throw undefined → flush throws undefined", () => {
       const received = throwInCompute(undefined);
       expect(isInternalWrapper(received)).toBe(false);
       expect(received).toBe(undefined);
     });
 
-    it("throw null → writer catches null", () => {
+    it("throw null → flush throws null", () => {
       const received = throwInCompute(null);
       expect(isInternalWrapper(received)).toBe(false);
       expect(received).toBe(null);
     });
 
-    it("throw 0 → writer catches 0", () => {
+    it("throw 0 → flush throws 0", () => {
       expect(throwInCompute(0)).toBe(0);
     });
   });
@@ -320,7 +353,7 @@ describe("falsy thrown values", () => {
 
 describe("error handling", () => {
 
-  it("effect() that writes then throws during creation still flushes the write", () => {
+  it("effect() that writes then throws during creation halts the engine; later writes flush after resetHalt", () => {
     const s = signal(0);
     const seen: number[] = [];
     effect(() => {
@@ -332,7 +365,13 @@ describe("error handling", () => {
         throw new Error("boom");
       }),
     ).toThrow("boom");
-    expect(seen).toEqual([0, 1]);
+    // The first-run throw halts the engine: the queued re-run is dropped by resetHalt.
+    resetHalt();
+    flush();
+    expect(seen).toEqual([0]);
+    s(2);
+    flush();
+    expect(seen).toEqual([0, 2]);
   });
 
   it("a getter that writes its dep and throws keeps its own error", () => {

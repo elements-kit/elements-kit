@@ -4,7 +4,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToString } from "../server";
 import { hydrate } from "./index";
-import { signal } from "../signals";
+import { signal, flush } from "../signals";
 import { For } from "../for";
 import { Fragment } from "../jsx-runtime/fragment";
 
@@ -42,6 +42,7 @@ describe("hydrate edges — text claiming", () => {
     expect(container.querySelector("p")!.firstChild).toBe(textNode);
     expect(container.querySelector("p")!.textContent).toBe("hello wael");
     name("world");
+    flush();
     expect(container.querySelector("p")!.textContent).toBe("hello world");
   });
 
@@ -67,6 +68,7 @@ describe("hydrate edges — nested dynamics", () => {
 
     expect(container.querySelector("span")!.textContent).toBe("v");
     s("w");
+    flush();
     expect(container.querySelector("span")!.textContent).toBe("w");
   });
 
@@ -104,6 +106,7 @@ describe("hydrate edges — For", () => {
 
     expect(container.querySelectorAll("li").length).toBe(0);
     items([{ id: 1, t: "a" }]);
+    flush();
     expect(
       [...container.querySelectorAll("li")].map((li) => li.textContent),
     ).toEqual(["a"]);
@@ -130,6 +133,7 @@ describe("hydrate edges — For", () => {
 
     items([...make()].reverse());
 
+    flush();
     const after = [...container.querySelectorAll("li")];
     expect(after.map((li) => li.textContent)).toEqual(["c", "b", "a"]);
     expect(after[0]).toBe(c);
@@ -154,6 +158,7 @@ describe("hydrate edges — For", () => {
 
     hydrate(container, app);
     items([make()[1]!]);
+    flush();
 
     expect(
       [...container.querySelectorAll("li")].map((li) => li.textContent),
@@ -191,12 +196,14 @@ describe("hydrate edges — isolation", () => {
 
     s1("b");
     s2("y");
+    flush();
     expect(c1.textContent).toBe("b");
     expect(c2.textContent).toBe("y");
 
     dispose();
     s1("c");
     s2("z");
+    flush();
     expect(c1.textContent).toBe("c");
     expect(c2.textContent).toBe("");
   });
@@ -233,6 +240,7 @@ describe("hydrate edges — raw HTML regions", () => {
     expect(container.querySelector("b")).toBe(before); // first run: adopted
 
     src("<i>italic</i>");
+    flush();
     expect(container.querySelector("b")).toBeNull();
     expect(container.querySelector("i")!.textContent).toBe("italic");
   });

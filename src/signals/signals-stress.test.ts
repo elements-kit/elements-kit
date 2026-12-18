@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { signal, computed, effect, effectScope, batch } from "./lib";
+import { signal, computed, effect, effectScope, batch, flush } from "./index";
 
 // ---------------------------------------------------------------------------
 // H — Stress tests
@@ -41,6 +41,7 @@ describe("stress: fan-out — 1000 effects watching same signal", () => {
 
     const before = totalRuns;
     s(1);
+    flush();
     expect(totalRuns - before).toBe(1000);
 
     for (const stop of stops) stop();
@@ -66,6 +67,7 @@ describe("stress: chain — signal → 500 computeds in series → effect", () =
     expect(effectValue).toBe(500);
 
     base(10);
+    flush();
     expect(effectValue).toBe(510);
 
     stop();
@@ -86,6 +88,7 @@ describe("stress: 10k rapid writes — effect runs once (batch)", () => {
     batch(() => {
       for (let i = 1; i <= 10_000; i++) s(i);
     });
+    flush();
 
     expect(runs - before).toBe(1);
     expect(s()).toBe(10_000);
@@ -105,7 +108,10 @@ describe("stress: 10k rapid writes without batch", () => {
     });
 
     const before = runs;
-    for (let i = 1; i <= 100; i++) s(i); // keep reasonable for CI
+    for (let i = 1; i <= 100; i++) {
+      s(i); // keep reasonable for CI
+      flush();
+    }
     expect(runs - before).toBe(100);
 
     stop();
@@ -131,6 +137,7 @@ describe("topology: deep diamond A→{B,C}→D", () => {
 
     const before = dRecomputes;
     a(5);
+    flush();
     expect(dRecomputes - before).toBe(1);
     expect(d()).toBe(5 * 2 + 5 + 1); // 16
 
@@ -173,7 +180,10 @@ describe("topology: two computed chains sharing a base — effect sees consisten
       snapshots.push([chain1(), chain2()]);
     });
 
-    for (let i = 1; i <= 10; i++) base(i);
+    for (let i = 1; i <= 10; i++) {
+      base(i);
+      flush();
+    }
 
     // Every snapshot must be consistent: chain1 === val*2, chain2 === val+100
     for (const [c1, c2] of snapshots) {
@@ -199,6 +209,7 @@ describe("topology: wide diamond A→{B1..B10}→C", () => {
 
     const before = cRuns;
     a(1);
+    flush();
     expect(cRuns - before).toBe(1);
 
     // c = sum of (1+0)..(1+9) = 10 + 45 = 55
@@ -224,12 +235,14 @@ describe("topology: effectScope owning 100 effects — bulk disposal", () => {
 
     const before = totalRuns;
     s(1); // all 100 run
+    flush();
     expect(totalRuns - before).toBe(100);
 
     stopScope();
 
     const afterStop = totalRuns;
     s(2); // scope disposed — no effects run
+    flush();
     expect(totalRuns - afterStop).toBe(0);
   });
 });

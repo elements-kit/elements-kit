@@ -7,7 +7,7 @@ import {
   signal,
   untracked,
 } from "@/signals";
-import { effectsInert, shouldDeferAsyncRuns } from "@/signals/lib";
+import { effectsInert, shouldDeferAsyncRuns } from "@/signals/mode";
 import { ComputedPromise, promise } from "./promise";
 
 // Runs requested while hydration is evaluating the component tree. The claim

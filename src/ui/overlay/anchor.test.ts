@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effect } from "@/signals/index.ts";
+import { effect, flush } from "@/signals/index.ts";
 import { anchor_length, PositionArea } from "./anchor.ts";
 import type { PositionAreaValue } from "./anchor.ts";
 import { line } from "./area.ts";
@@ -146,7 +146,9 @@ describe("PositionArea — re-aiming the region", () => {
     effect(() => seen.push(at(region, "y")));
 
     region.area = "top";
+    flush();
     region.anchor = { x: 0, y: 0, w: 100, h: 20 };
+    flush();
     expect(seen).toEqual([300, 260, 0]);
   });
 
