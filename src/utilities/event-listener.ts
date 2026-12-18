@@ -1,4 +1,4 @@
-import { Computed, effect, onCleanup } from "../signals/index.ts";
+import { Computed, effect, onCleanup, runWithOwner } from "../signals/index.ts";
 
 /**
  * Attaches a type-safe event listener to a target, with automatic cleanup.
@@ -48,14 +48,23 @@ export function on(
   handler: EventListenerOrEventListenerObject,
   options?: AddEventListenerOptions,
 ): () => void {
+  // A synchronous dispatch can happen inside an effect: what the handler
+  // builds must not belong to it, or it dies on that effect's next run.
+  const listener = function (this: EventTarget, e: Event) {
+    runWithOwner(undefined, () =>
+      typeof handler === "function"
+        ? handler.call(this, e)
+        : handler?.handleEvent(e),
+    );
+  };
   const add = (t: EventTarget) =>
     options !== undefined
-      ? t.addEventListener(type, handler, options)
-      : t.addEventListener(type, handler);
+      ? t.addEventListener(type, listener, options)
+      : t.addEventListener(type, listener);
   const del = (t: EventTarget) =>
     options !== undefined
-      ? t.removeEventListener(type, handler, options)
-      : t.removeEventListener(type, handler);
+      ? t.removeEventListener(type, listener, options)
+      : t.removeEventListener(type, listener);
 
   if (typeof target === "function") {
     let currentRemove: () => void = () => {};

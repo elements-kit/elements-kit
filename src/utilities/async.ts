@@ -1,8 +1,10 @@
 import {
   CLAIM,
   effect,
+  getOwner,
   MaybeReactive,
   resolve,
+  runWithOwner,
   SEED,
   signal,
   untracked,
@@ -64,6 +66,8 @@ export class Async<TInput = undefined, TOutput = unknown> {
     Promise.resolve(undefined as unknown as TOutput),
   );
   #cleanup = () => {};
+  /** Owns `start()`'s effect: the op's creator, not whoever calls `start()`. */
+  #owner = getOwner();
 
   get fn(): Fn<TInput, TOutput> {
     return this.#fn();
@@ -240,9 +244,11 @@ export class Async<TInput = undefined, TOutput = unknown> {
   start(...args: TInput extends undefined ? [] : [input: TInput]): this {
     this.stop();
 
-    this.#cleanup = effect(() => {
-      this.#execute(...args);
-    });
+    this.#cleanup = runWithOwner(this.#owner, () =>
+      effect(() => {
+        this.#execute(...args);
+      }),
+    );
     return this;
   }
 }

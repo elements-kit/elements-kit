@@ -68,6 +68,15 @@ The card is the frame's required direct child; the open frame is a flex column, 
 | `popover` + `popovertarget` | Non-modal top layer, light dismiss |
 | `popover="manual"` | Persistent — the page stays interactive |
 
+With an `OverlayBox` on the element, you can also write `overlay.open`. It shows a popover, or a dialog as modal, and `false` closes it. For a non-modal dialog, call its own `show()`.
+
+```ts
+overlay.open = true; // placed first, then shown, on a microtask
+overlay.open = false;
+```
+
+The write applies on a microtask, so the element isn't shown yet on the next line.
+
 <Callout type="info" title="Re-pointing an open popover">
 Use `el.showPopover({ source })` rather than `popovertarget` when moving an already-open popover between triggers — `popovertarget` toggles an open popover shut.
 </Callout>

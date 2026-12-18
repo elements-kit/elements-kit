@@ -9,8 +9,8 @@ Every `effect`, `computed` and `onCleanup` belongs to a **scope**. When the scop
 
 | Boundary | Auto-scoped | Disposed when |
 |----------|-------------|---------------|
-| Function component body — `(props) => <el/>` | yes | the element is removed |
-| Intrinsic or class element — `<div/>`, `<MyClass/>` | yes | the element is removed |
+| Function component body — `(props) => <el/>` | yes | the scope that created it ends or re-runs |
+| Intrinsic or class element — `<div/>`, `<MyClass/>` | yes | the scope that created it ends or re-runs |
 | Fragment — `<>...</>` | yes (via the JSX transform) | the fragment's disposables run |
 | Reactive child slot — `{() => signal()}` | yes | the slot updates or its parent unmounts |
 | `<For>` render callback, per item | yes | the item's key leaves `each`, or the list unmounts |

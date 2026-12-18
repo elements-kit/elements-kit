@@ -164,7 +164,7 @@ count(1);
 count(2);
 // on the next microtask → count: 2
 ---
-import { signal, effect } from "elements-kit/signals";
+import { signal, effect, flush } from "elements-kit/signals";
 
 const count = signal(0);
 
@@ -174,7 +174,7 @@ const stop = effect(() => {
 
 count(1);
 count(2);
-// on the next microtask → count: 2
+flush();  // → count: 2 (or wait for the next microtask)
 
 stop();   // Dispose — no more logs
 ```
@@ -228,7 +228,7 @@ effect(() => console.log(name()));
 Groups multiple effects under a single lifecycle. Calling the returned stop function disposes **all** effects at once.
 
 ```ts twoslash
-import { signal, effect, effectScope } from "elements-kit/signals";
+import { signal, effect, effectScope, flush } from "elements-kit/signals";
 
 const user  = signal("Alice");
 const page  = signal("/home");
@@ -242,7 +242,7 @@ const stop = effectScope(() => {
 
 user("Bob");
 page("/about");
-// on the next microtask → user: Bob, page: /about
+flush(); // → user: Bob, page: /about
 
 stop(); // Both effects disposed — silence
 ```
@@ -493,7 +493,7 @@ effect(() => {
 });
 ```
 
-[`render`](/scopes) and `<For>` items already do this for you.
+[`render`](/scopes) already does this for you.
 
 ---
 

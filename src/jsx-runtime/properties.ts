@@ -1,4 +1,4 @@
-import { effect, isReactive } from "../signals";
+import { effect, getOwner, isReactive, runWithOwner } from "../signals";
 import { on } from "../utilities/event-listener.ts";
 import {
   ChildProperties,
@@ -104,6 +104,7 @@ export function applyProps(
   // that `class:*` and `style:*` add to, which is the order the server emits.
   const base = (k: string) => (k === "class" || k === "style" ? 0 : 1);
   entries.sort((a, b) => base(a[0]) - base(b[0]));
+  const owner = getOwner();
   for (const [key, value] of entries) {
     // ─ Children
     if (isChildrenProperty(node, key)) {
@@ -128,7 +129,12 @@ export function applyProps(
     }
 
     if (isReactive(value)) {
-      effect(() => setProp(node, key, value()));
+      // The setter runs under the element's owner: what it builds lives with
+      // the element, not until the next change.
+      effect(() => {
+        const next = value();
+        runWithOwner(owner, () => setProp(node, key, next));
+      });
       continue;
     }
 

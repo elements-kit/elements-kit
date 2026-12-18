@@ -9,7 +9,6 @@ import {
   untracked,
 } from "@/signals/index.ts";
 import { scope } from "@/signals/scope";
-import { on } from "@/utilities/event-listener.ts";
 import { createMutationObserver } from "@/utilities/mutation-observer.ts";
 import { IDirection, ReadonlyBox, RegionBox } from "./box.ts";
 import {
@@ -136,6 +135,10 @@ export class OverlayBox extends TransformableBox implements IDirection {
   readonly #open: ReturnType<typeof signal<boolean>>;
   // Neutral: the channels place the top-left corner, so no shift.
   #origin: Origin = {};
+  // The last value written to `open`, and whether applying it is pending.
+  #wanted = false;
+  #pending = false;
+  #disposed = false;
 
   constructor(element: HTMLElement) {
     super();
@@ -187,9 +190,11 @@ export class OverlayBox extends TransformableBox implements IDirection {
         if (!getOwner()) flush();
         else if (open) queueMicrotask(() => this.#land());
       };
-      on(element, "beforetoggle", (event) =>
-        toggle((event as ToggleEvent).newState === "open"),
-      );
+      // Not `on`: it hides the owner `toggle` asks for.
+      const onToggle = (event: Event) =>
+        toggle((event as ToggleEvent).newState === "open");
+      element.addEventListener("beforetoggle", onToggle);
+      onCleanup(() => element.removeEventListener("beforetoggle", onToggle));
       if (element instanceof HTMLDialogElement)
         createMutationObserver(
           element,
@@ -197,10 +202,9 @@ export class OverlayBox extends TransformableBox implements IDirection {
           () => toggle(isOpen(element)),
         );
     });
-    let disposed = false;
     this.dispose = () => {
-      if (disposed) return;
-      disposed = true;
+      if (this.#disposed) return;
+      this.#disposed = true;
       stop();
       this.#rect[Symbol.dispose]();
     };
@@ -212,9 +216,45 @@ export class OverlayBox extends TransformableBox implements IDirection {
 
   /** Whether the element is shown — reactive. A closed popover or dialog is
    * not placed (see `place`), so nothing it anchors to is measured. Create
-   * the box before it opens: its `beforetoggle` is what it listens to. */
+   * the box before it opens: its `beforetoggle` is what it listens to.
+   *
+   * Writing it opens or closes: a popover, else a dialog as modal. It is placed
+   * before it shows, applied on a microtask. For a non-modal dialog use its own
+   * `show()`. */
   get open(): boolean {
     return this.#open();
+  }
+  set open(value: boolean) {
+    this.#wanted = value;
+    this.#open(value);
+    if (this.#pending) return;
+    this.#pending = true;
+    queueMicrotask(() => this.#apply());
+  }
+
+  /** Show or hide the element to match the last write of `open`. */
+  #apply(): void {
+    this.#pending = false;
+    if (this.#disposed) return;
+    const el = this.element;
+    // Written again: a late report of an earlier change may have replaced it.
+    this.#open(this.#wanted);
+    // Place and style it first, so it shows where it belongs.
+    flush();
+    const wanted = untracked(this.#open);
+    try {
+      if (isOpen(el) === wanted) return;
+      if (el.hasAttribute("popover")) {
+        if (wanted) el.showPopover();
+        else el.hidePopover();
+      } else if (el instanceof HTMLDialogElement) {
+        if (wanted) el.showModal();
+        else el.close();
+      }
+    } finally {
+      // A cancelled or failed change leaves the element as it was.
+      this.#open(isOpen(el));
+    }
   }
 
   /** The box point that lands on (x, y), and the scale's origin. */

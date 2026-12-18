@@ -1,6 +1,7 @@
 import {
   effect,
   effectScope,
+  getOwner,
   onCleanup,
   signal,
   trigger,
@@ -8,6 +9,7 @@ import {
   untracked,
 } from "@/signals";
 import { disposeElement } from "@/jsx-runtime/element";
+import type { OwnerNode } from "@/signals";
 import type { MaybeReactiveProps } from "./jsx-runtime/infer";
 
 type KeyFn<T> = (item: T, index: number) => string | number;
@@ -97,11 +99,14 @@ export class For<T = unknown> {
   readonly #cache = new Map<string | number, Entry>();
   /** Keys in current DOM order — needed for prefix/suffix optimisation. */
   #order: Array<string | number> = [];
+  /** Owns the rows: whatever renders the list. */
+  #owner: OwnerNode | undefined;
 
   render(): DocumentFragment {
     const fragment = document.createDocumentFragment();
     fragment.appendChild(this.#start);
     fragment.appendChild(this.#end);
+    this.#owner = getOwner();
 
     // Runs synchronously: initial render inserts into the fragment.
     // Subsequent runs (signal changes) operate on the live DOM parent.
@@ -135,6 +140,7 @@ export class For<T = unknown> {
     this.#end = end;
     for (const [key, entry] of entries) this.#cache.set(key, entry);
     this.#order = [...order];
+    this.#owner = getOwner();
 
     effect(() => this.#reconcile());
     onCleanup(() => {
@@ -232,9 +238,9 @@ export class For<T = unknown> {
   ): { entry: Entry; rendered: Node | null } {
     let rendered: Node | null = null;
     let dispose!: () => void;
-    // No owner: the scope ends when the item is removed, not when the
-    // reconcile effect re-runs.
-    runWithOwner(undefined, () => {
+    // The list's owner, not the reconcile effect: the scope ends when the item
+    // is removed, and its errors still reach a boundary around the list.
+    runWithOwner(this.#owner, () => {
       dispose = effectScope(() => {
         rendered = this.children(item, index) as Node | null;
       });
@@ -258,9 +264,12 @@ function insertEntry(
   before: Node,
   rendered: Node | null,
 ): void {
-  parent.insertBefore(entry.start, before);
-  if (rendered) parent.insertBefore(rendered, before); // fragment children transfer inline
-  parent.insertBefore(entry.end, before);
+  // Connect callbacks fire here: they must not belong to the reconcile effect.
+  runWithOwner(undefined, () => {
+    parent.insertBefore(entry.start, before);
+    if (rendered) parent.insertBefore(rendered, before); // fragment children transfer inline
+    parent.insertBefore(entry.end, before);
+  });
 }
 
 // Dispose reactive children without touching the DOM — used on parent teardown
@@ -295,7 +304,9 @@ function moveEntry(parent: Node, entry: Entry, before: Node): void {
   const range = document.createRange();
   range.setStartBefore(entry.start);
   range.setEndAfter(entry.end);
-  parent.insertBefore(range.extractContents(), before);
+  runWithOwner(undefined, () =>
+    parent.insertBefore(range.extractContents(), before),
+  );
 }
 
 // Registry brand so duplicate runtime copies recognize each other's For.

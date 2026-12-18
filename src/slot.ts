@@ -1,4 +1,5 @@
 import "./polyfill";
+import { runWithOwner } from "./signals";
 
 /**
  * A lightweight slot that reserves a region in the DOM using comment markers.
@@ -89,7 +90,8 @@ export class Slot {
     }
     if (this.#isSame(content)) return;
     this.clear();
-    parent.insertBefore(content, this.#end!);
+    // Connect callbacks fire here: they must not belong to the running effect.
+    runWithOwner(undefined, () => parent.insertBefore(content, this.#end!));
     this.#pending = undefined;
   }
 

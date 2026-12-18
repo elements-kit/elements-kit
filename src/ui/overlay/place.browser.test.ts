@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { effect, effectScope, signal } from "@/signals/index.ts";
+import { batch, effect, effectScope, signal } from "@/signals/index.ts";
 import { ElementBox, OverlayBox, PositionArea, place } from "./index.ts";
 
 import "../styles/index.css";
@@ -27,7 +27,10 @@ async function scrollPage(y: number) {
   await frame();
 }
 
-function setup(kind: "popover" | "dialog", { glide = false } = {}) {
+function setup(
+  kind: "popover" | "dialog",
+  { glide = false, first }: { glide?: boolean; first?: (overlay: OverlayBox) => void } = {},
+) {
   // `.x-overlay` transitions `translate`: off by default, so a box that
   // follows its anchor is measured where it lands, not mid-way.
   document.body.innerHTML = `
@@ -43,6 +46,7 @@ function setup(kind: "popover" | "dialog", { glide = false } = {}) {
   stop = effectScope(() => {
     overlay = new OverlayBox(menu);
     const area = new PositionArea(new ElementBox(trigger), "block-end");
+    first?.(overlay);
     effect(() => place(overlay, area));
   });
   return { trigger, menu, measure, overlay };
@@ -122,5 +126,170 @@ describe("place: a closed overlay", () => {
     });
     await frame();
     expect(overlay.open).toBe(true);
+  });
+});
+
+/** The `--x`/`--y` the menu had when it was about to show. */
+function placedAt(menu: HTMLElement) {
+  const seen: { x: string; y: string }[] = [];
+  menu.addEventListener("beforetoggle", (event) => {
+    if ((event as ToggleEvent).newState !== "open") return;
+    seen.push({ x: menu.style.getPropertyValue("--x"), y: menu.style.getPropertyValue("--y") });
+  });
+  return seen;
+}
+
+function expectPlaced(
+  trigger: HTMLElement,
+  menu: HTMLElement,
+  seen: ReturnType<typeof placedAt>,
+) {
+  const anchor = trigger.getBoundingClientRect();
+  expect(seen).toHaveLength(1);
+  expect(parseFloat(seen[0]!.x)).toBeCloseTo(anchor.left + anchor.width / 2, 0);
+  expect(parseFloat(seen[0]!.y)).toBeCloseTo(anchor.bottom, 0);
+  expect(menu.getBoundingClientRect().top).toBeCloseTo(anchor.bottom, 0);
+}
+
+describe("overlay.open =", () => {
+  it("opens placed from plain code", async () => {
+    const { trigger, menu, overlay } = setup("popover", { glide: true });
+    const seen = placedAt(menu);
+
+    overlay.open = true;
+    await frame();
+
+    expect(menu.matches(":popover-open")).toBe(true);
+    expect(overlay.open).toBe(true);
+    expectPlaced(trigger, menu, seen);
+  });
+
+  it("opens placed from an effect", async () => {
+    const { trigger, menu, overlay } = setup("popover", { glide: true });
+    const seen = placedAt(menu);
+    const want = signal(false);
+    const run = vi.fn(() => {
+      overlay.open = want();
+    });
+    const end = effect(run);
+
+    want(true);
+    await frame();
+    end();
+
+    expect(run).toHaveBeenCalledTimes(2);
+    expectPlaced(trigger, menu, seen);
+  });
+
+  it("opens placed from inside a batch", async () => {
+    const { trigger, menu, overlay } = setup("popover", { glide: true });
+    const seen = placedAt(menu);
+
+    batch(() => {
+      overlay.open = true;
+    });
+    await frame();
+
+    expectPlaced(trigger, menu, seen);
+  });
+
+  it("opens placed from an effect older than the one placing it", async () => {
+    const want = signal(false);
+    const { trigger, menu } = setup("popover", {
+      glide: true,
+      first: (overlay) => {
+        effect(() => {
+          overlay.open = want();
+        });
+      },
+    });
+    const seen = placedAt(menu);
+
+    want(true);
+    await frame();
+
+    expectPlaced(trigger, menu, seen);
+  });
+
+  it("opens a dialog as modal at its anchor", async () => {
+    const { trigger, menu, overlay } = setup("dialog", { glide: true });
+    const seen = placedAt(menu);
+
+    overlay.open = true;
+    await frame();
+
+    expect(menu.matches(":modal")).toBe(true);
+    expectPlaced(trigger, menu, seen);
+  });
+
+  it("reopens a dialog closed in the same task", async () => {
+    const { menu, overlay } = setup("dialog", { glide: true });
+    overlay.open = true;
+    await frame();
+
+    (menu as HTMLDialogElement).close();
+    overlay.open = true;
+    await frame();
+
+    expect(menu.matches(":modal")).toBe(true);
+    expect(overlay.open).toBe(true);
+  });
+
+  it("shows nothing when set true then false", async () => {
+    const { menu, overlay } = setup("popover", { glide: true });
+    const seen = placedAt(menu);
+
+    overlay.open = true;
+    overlay.open = false;
+    await frame();
+
+    expect(seen).toHaveLength(0);
+    expect(menu.matches(":popover-open")).toBe(false);
+    expect(overlay.open).toBe(false);
+  });
+
+  it.each(["popover", "dialog"] as const)("closes a %s", async (kind) => {
+    const { menu, overlay } = setup(kind, { glide: true });
+    overlay.open = true;
+    await frame();
+
+    overlay.open = false;
+    await frame();
+
+    expect(menu.matches(kind === "popover" ? ":popover-open" : "[open]")).toBe(false);
+    expect(overlay.open).toBe(false);
+  });
+
+  it("reads a native close", async () => {
+    const { menu, overlay } = setup("popover", { glide: true });
+    overlay.open = true;
+    await frame();
+
+    menu.hidePopover();
+
+    expect(overlay.open).toBe(false);
+  });
+
+  it("stays false when the opening is cancelled", async () => {
+    const { menu, overlay } = setup("popover", { glide: true });
+    menu.addEventListener("beforetoggle", (event) => event.preventDefault());
+
+    overlay.open = true;
+    await frame();
+
+    expect(menu.matches(":popover-open")).toBe(false);
+    expect(overlay.open).toBe(false);
+  });
+
+  it("shows nothing after dispose", async () => {
+    const { menu, overlay } = setup("popover", { glide: true });
+    const seen = placedAt(menu);
+
+    overlay.open = true;
+    overlay.dispose();
+    await frame();
+
+    expect(seen).toHaveLength(0);
+    expect(menu.matches(":popover-open")).toBe(false);
   });
 });

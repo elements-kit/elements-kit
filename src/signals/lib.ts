@@ -25,8 +25,8 @@ interface ComputedNode<T = any> extends OwnerNode {
 }
 
 interface BoundaryNode extends OwnerNode {
-	// How many effects under it failed and have not run cleanly since.
-	failed: number;
+	// Effects under it that failed and have not run cleanly since.
+	failed: Set<OwnerNode>;
 	failing: {
 		(): boolean;
 		(value: boolean): void;
@@ -68,7 +68,7 @@ let activeOwner: OwnerNode | undefined;
 
 const queued: (EffectNode | undefined)[] = [];
 // Failed effects and the boundary that took their error.
-const failedNodes = new Map<OwnerNode, BoundaryNode>();
+const failedNodes = new WeakMap<OwnerNode, BoundaryNode>();
 // What the getter of an Errored computed threw.
 const errors = new WeakMap<ReactiveNode, unknown>();
 const {
@@ -98,7 +98,7 @@ const {
 				|| node.cleanup !== undefined
 			)
 		) {
-			sleep(node);
+			sleep(node as ComputedNode);
 		}
 	},
 });
@@ -161,7 +161,7 @@ export function startBatch() {
 }
 
 export function endBatch() {
-	if (!--batchDepth && notifyIndex < queuedLength) {
+	if (!--batchDepth && (parked || notifyIndex < queuedLength)) {
 		schedule();
 	}
 }
@@ -316,7 +316,7 @@ export function errorBoundary<T, U>(fn: () => T, fallback: (error: () => unknown
 		nextSibling: undefined,
 		cleanup: undefined,
 		flags: ReactiveFlags.None,
-		failed: 0,
+		failed: new Set(),
 		failing: signal(false),
 		error: signal<unknown>(),
 	};
@@ -356,7 +356,7 @@ export function errorBoundary<T, U>(fn: () => T, fallback: (error: () => unknown
  */
 export function resetHalt(): void {
 	if (halted) {
-		halted = false;
+		// Still halted while catching up: what fails here is met by its reader.
 		const prevSub = activeSub;
 		activeSub = undefined;
 		while (notifyIndex < queuedLength) {
@@ -384,6 +384,7 @@ export function resetHalt(): void {
 		activeSub = prevSub;
 		notifyIndex = 0;
 		queuedLength = 0;
+		halted = false;
 		if (parked && !batchDepth) {
 			schedule();
 		}
@@ -454,8 +455,8 @@ function updateComputed(c: ComputedNode, hasReader: boolean): boolean {
 			c.flags |= errored;
 		} else if (watched && !hasReader && c.subs === undefined) {
 			// Lost its last subscriber while it ran, and no reader is waiting to subscribe.
+			c.flags = (c.flags & ~ReactiveFlags.RecursedCheck) | errored;
 			sleep(c);
-			c.flags |= errored;
 		} else {
 			c.flags = (c.flags & ~ReactiveFlags.RecursedCheck) | errored;
 			purgeDeps(c);
@@ -571,7 +572,7 @@ function fail(e: OwnerNode, error: unknown, owner: OwnerNode | undefined): boole
 			if (!(e.flags & Disposed) && failedNodes.get(e) !== b) {
 				failedNodes.set(e, b);
 				++failedCount;
-				++b.failed;
+				b.failed.add(e);
 			}
 			b.error(error);
 			b.failing(true);
@@ -587,7 +588,8 @@ function settle(node: OwnerNode): void {
 	if (b !== undefined) {
 		failedNodes.delete(node);
 		--failedCount;
-		if (!--b.failed) {
+		b.failed.delete(node);
+		if (!b.failed.size) {
 			b.failing(false);
 			b.error(undefined);
 		}
@@ -596,20 +598,18 @@ function settle(node: OwnerNode): void {
 
 /** Runs again what failed under the boundary. */
 function retry(this: BoundaryNode): void {
-	if (!this.failed) {
+	if (!this.failed.size) {
 		// Only a stopped effect failed: nothing to run again.
 		this.failing(false);
 		this.error(undefined);
 	}
-	for (const [node, b] of failedNodes) {
-		if (b === this) {
-			invalidate(node);
-			// Already queued when not watching: it only needs the mark.
-			const flags = node.flags;
-			node.flags = (flags & ~ReactiveFlags.Watching) | ReactiveFlags.Dirty;
-			if (flags & ReactiveFlags.Watching) {
-				queued[queuedLength++] = node as EffectNode;
-			}
+	for (const node of this.failed) {
+		invalidate(node);
+		// Already queued when not watching: it only needs the mark.
+		const flags = node.flags;
+		node.flags = (flags & ~ReactiveFlags.Watching) | ReactiveFlags.Dirty;
+		if (flags & ReactiveFlags.Watching) {
+			queued[queuedLength++] = node as EffectNode;
 		}
 	}
 	// Its only child is the content.
@@ -917,7 +917,10 @@ function releaseParked(node: OwnerNode): void {
 	}
 }
 
-/** Disposes what the node's last run left: children newest first, then its cleanups. */
+/**
+ * Disposes what the node's last run left: children newest first, then its cleanups.
+ * Each keeps its dependencies until its own cleanups ran: they can still read them.
+ */
 function clean(root: OwnerNode): void {
 	let node = root;
 	// Owners above `node` on the way down; a loop, so depth does not use the call stack.
@@ -936,17 +939,11 @@ function clean(root: OwnerNode): void {
 			if (failedCount) {
 				settle(child);
 			}
-			try {
-				disposeAllDepsInReverse(child);
-			} catch (e) {
-				if (!failed) {
-					failed = true;
-					error = e;
-				}
-			}
 			if (child.lastChild !== undefined || child.cleanup !== undefined) {
 				(path ??= []).push(node);
 				node = child;
+			} else {
+				dropDeps(child);
 			}
 			continue;
 		}
@@ -979,6 +976,7 @@ function clean(root: OwnerNode): void {
 		if (node === root) {
 			break;
 		}
+		dropDeps(node);
 		node = path!.pop()!;
 	}
 	if (failed) {
@@ -987,9 +985,20 @@ function clean(root: OwnerNode): void {
 }
 
 /** For a computed nothing subscribes to any more: drops what it holds; the next read recomputes. */
-function sleep(node: OwnerNode): void {
+function sleep(node: ComputedNode): void {
+	cleanParked(node);
+	if (node.flags & Disposed) {
+		return;
+	}
+	if (node.subs !== undefined) {
+		// One of its cleanups subscribed to it again.
+		if (updateComputed(node, true)) {
+			shallowPropagate(node.subs);
+		}
+		return;
+	}
 	node.flags = ReactiveFlags.Mutable | ReactiveFlags.Dirty | (node.flags & Errored);
-	releaseParked(node);
+	disposeAllDepsInReverse(node);
 }
 
 /** For a node released while it ran: drops what it picked up after that. */
@@ -1012,15 +1021,23 @@ function addCleanup(node: OwnerNode, fn: (() => void) | void): void {
 	}
 }
 
-/** Drops the node's dependencies, then what its last run left; a throw in the first does not skip the second. */
+/** Drops what a disposed node's last run left, then its dependencies; a throw in the first does not skip the second. */
 function release(node: OwnerNode): void {
 	if (failedCount) {
 		settle(node);
 	}
 	try {
-		disposeAllDepsInReverse(node);
-	} finally {
 		clean(node);
+	} finally {
+		dropDeps(node);
+	}
+}
+
+function dropDeps(node: OwnerNode): void {
+	if (node.deps !== undefined) {
+		// A write during the cleanups can have marked it.
+		node.flags = Disposed | (node.flags & Errored);
+		disposeAllDepsInReverse(node);
 	}
 }
 

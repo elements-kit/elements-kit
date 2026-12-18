@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { Slot } from "./slot";
 import { resolveNode } from "./jsx-runtime/children";
 import { createElement } from "./jsx-runtime/element";
-import { effectScope, flush, signal } from "./signals";
+import { effect, effectScope, flush, signal } from "./signals";
 
 // ---------------------------------------------------------------------------
 // Slot — direct API tests
@@ -197,5 +197,28 @@ describe("Slot — disposal of dropped content", () => {
     stop();
     x(2); flush();
     expect(el.textContent).not.toBe("2");
+  });
+
+  it("content that builds itself on connect doesn't belong to the running effect", () => {
+    const text = signal("a");
+    const again = signal(0);
+    class XSlotConn extends HTMLElement {
+      connectedCallback() {
+        this.append(createElement("span", { children: () => text() }) as Node);
+      }
+    }
+    customElements.define("x-slot-conn", XSlotConn);
+    const s = new Slot();
+    document.body.append(s.get());
+    const el = document.createElement("x-slot-conn");
+    const stop = effect(() => {
+      again();
+      if (!el.isConnected) s.set(el);
+    });
+    again(1); flush();
+    text("b"); flush();
+    expect(el.textContent).toBe("b");
+    stop();
+    el.remove();
   });
 });

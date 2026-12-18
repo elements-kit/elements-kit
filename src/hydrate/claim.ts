@@ -11,7 +11,6 @@ import {
   effectScope,
   isReactive,
   onCleanup,
-  runWithOwner,
   untracked,
 } from "../signals";
 import { ASYNC_REGION, type AsyncRegionMeta } from "../await";
@@ -413,7 +412,7 @@ function claimFor(cur: Cursor, v: ForVNode, om?: OnMismatch): void {
       if (encodeURIComponent(String(key)) !== keyStr) break; // drift — heals
 
       let dispose!: () => void;
-      runWithOwner(undefined, () => {
+      untracked(() => {
         dispose = effectScope(() => {
           const rendered = withClaimRenderer(() => inst.children(item, index));
           const itemCursor: Cursor = {

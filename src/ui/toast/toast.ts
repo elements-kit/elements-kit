@@ -352,7 +352,10 @@ export class Toaster implements Disposable {
   }
 
   [Symbol.dispose](): void {
-    for (const t of untracked(this.toasts)) t[Symbol.dispose]();
+    for (const t of untracked(this.toasts)) {
+      t[Symbol.dispose]();
+      this.#focus.get(t)?.[1]();
+    }
     this.toasts([]);
     this.#stop();
     this.#live.remove();

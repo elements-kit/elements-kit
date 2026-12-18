@@ -525,6 +525,40 @@ describe("Async: restart-when-idle effect + reset()", () => {
     return { log, stop };
   }
 
+  it("the started run still follows its input after the keep-alive effect re-runs", async () => {
+    const k = signal(0);
+    let calls = 0;
+    const q = asyncOp(async () => {
+      calls++;
+      return k();
+    });
+    const { stop } = keepAlive(q);
+    await q;
+    flush();
+    k(1);
+    flush();
+    await q;
+    expect(calls).toBe(2);
+    expect(q.value).toBe(1);
+    stop();
+    q.stop();
+  });
+
+  it("start() stops with the scope that created the op", () => {
+    const k = signal(0);
+    let calls = 0;
+    const dispose = effectScope(() => {
+      asyncOp(async () => {
+        calls++;
+        return k();
+      }).start();
+    });
+    dispose();
+    k(1);
+    flush();
+    expect(calls).toBe(1);
+  });
+
   it("restarts after reset()", async () => {
     const q = asyncOp(async () => undefined);
     const { log, stop } = keepAlive(q);

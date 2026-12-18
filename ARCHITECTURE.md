@@ -40,7 +40,7 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 - **`untracked(signal | fn)`** — reads without subscribing. Ownership is kept: an effect created inside still belongs to the surrounding owner.
 - **`trigger(signal)`** — manual notify for in-place mutations when the reference did not change.
 - **`onCleanup(fn)`** — registers teardown on the current owner (`effect`, `effectScope`, or `computed`). Inside an effect/scope: runs before re-execution and on disposal. Inside a computed: runs before re-evaluation and when the last subscriber is released. Valid at any call depth. Order: §6.
-- **`getOwner()`** / **`runWithOwner(owner, fn)`** — the owner is the effect, scope or computed currently running; whatever is created while it runs is disposed with it. `runWithOwner` runs `fn` under another owner with tracking off. `runWithOwner(undefined, fn)` creates things with no owner: they live until stopped by hand. This is how `render`, `scope`, `For` items and `<dom-lifecycle>` detach.
+- **`getOwner()`** / **`runWithOwner(owner, fn)`** — the owner is the effect, scope or computed currently running; whatever is created while it runs is disposed with it. `runWithOwner` runs `fn` under another owner with tracking off. `runWithOwner(undefined, fn)` creates things with no owner: they live until stopped by hand. This is how `render`, `scope` and `<dom-lifecycle>` detach.
 - **`errorBoundary(fn, fallback)`** — returns an accessor for what `fn` returns, or for `fallback(error, reset)` while something created in `fn` is failing. `error()` is the latest error; `reset()` runs what failed again.
 - **`resetHalt()`** — lets effects run again after an error no boundary took.
 - **`@reactive()`** — field decorator backing a class property with a `signal` transparently (no `()` at access sites).
@@ -141,7 +141,8 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 1. Helpers that allocate a resource register teardown via `onCleanup` (works inside `effect` / `effectScope` / `computed`).
 2. Helpers returning composite objects implement `[Symbol.dispose]` for explicit / `using` teardown. Helpers returning raw `Signal<T>` / `Computed<T>` rely **only** on `onCleanup` — core reactive types must not carry `Symbol.dispose`.
 3. When no enclosing `effectScope` exists, the caller owns cleanup via the `effectScope` disposer or by explicitly disposing the `Disposable`.
-4. **Disposal order is LIFO, depth-first reverse.** When an effect or scope tears down, its child effects and scopes dispose **before** the parent's own `onCleanup` callbacks fire, and siblings dispose in **reverse creation order**. The same order applies on effect re-run: previous-run cleanups fire deepest-first, then the body re-executes. Helpers can rely on this when ordering resource release (a child observing a resource its parent owns can safely use the parent's state in its cleanup).
+4. **An element belongs to the owner running when it was created**, not to its DOM position: moving it between slots never disposes it. Event handlers, and the inserts done by `render`, `Slot` and `For`, run with no owner, so what a handler or a `connectedCallback` builds is not tied to an effect that happened to be running. `For` rows belong to the owner of the list.
+5. **Disposal order is LIFO, depth-first reverse.** When an effect or scope tears down, its child effects and scopes dispose **before** the parent's own `onCleanup` callbacks fire, and siblings dispose in **reverse creation order**. The same order applies on effect re-run: previous-run cleanups fire deepest-first, then the body re-executes. Helpers can rely on this when ordering resource release (a child observing a resource its parent owns can safely use the parent's state in its cleanup).
 
 ### 6a. Scope contract at element boundaries
 
@@ -149,7 +150,7 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 
 | Boundary | Auto-scoped? | Disposed when |
 |----------|--------------|---------------|
-| Function component body (`(props) => <el/>`) | ✓ — inside `createElement` | The returned element is disposed (via `disposeElement` or an enclosing scope teardown). |
+| Function component body (`(props) => <el/>`) | ✓ — inside `createElement` | The owner that created it is disposed or re-runs. Created with no owner (module top level, event handler, timer): the element carries `Symbol.dispose`, and `disposeElement` or whoever drops it ends it. On an owned element `disposeElement` does nothing. |
 | Intrinsic / class element (`<div/>`, `<MyClass/>`) | ✓ — inside `createElement` | Same as above. |
 | Fragment (`<>...</>`) | ✓ — via the surrounding `createElement` call the JSX transform emits | The fragment's disposables fire through the enclosing scope. |
 | Per-child and reactive-child slots (e.g. `{() => signal()}`) | ✓ — each slot owns a scope | The slot is replaced or its parent is disposed. |

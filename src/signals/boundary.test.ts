@@ -1,0 +1,253 @@
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  batch,
+  computed,
+  effect,
+  effectScope,
+  errorBoundary,
+  flush,
+  getOwner,
+  isComputed,
+  onCleanup,
+  resetHalt,
+  runWithOwner,
+  signal,
+  type OwnerNode,
+} from "./index";
+
+afterEach(() => {
+  resetHalt();
+  flush();
+});
+
+const message = (error: () => unknown) => (error() as Error).message;
+
+describe("errorBoundary", () => {
+  it("is a computed over what the content returns", () => {
+    const view = errorBoundary(() => "ok", message);
+    expect(isComputed(view)).toBe(true);
+    expect(view()).toBe("ok");
+  });
+
+  it("shows the fallback when an effect inside throws, and recovers on its own", () => {
+    const step = signal(0);
+    const other = signal(0);
+    let runs = 0;
+    const view = errorBoundary(() => {
+      effect(() => {
+        if (step() === 1) throw new Error("bad step");
+      });
+      return "ready";
+    }, message);
+    const seen: unknown[] = [];
+    const stop = effectScope(() => {
+      effect(() => void seen.push(view()));
+      effect(() => {
+        other();
+        runs++;
+      });
+    });
+    step(1);
+    flush();
+    other(1);
+    flush();
+    step(2);
+    flush();
+    expect(seen).toEqual(["ready", "bad step", "ready"]);
+    expect(runs).toBe(2);
+    stop();
+  });
+
+  it("shows the fallback when the content throws; reset() builds it again", () => {
+    let broken = true;
+    let retry!: () => void;
+    const view = errorBoundary(
+      () => {
+        if (broken) throw new Error("no content");
+        return "content";
+      },
+      (error, reset) => {
+        retry = reset;
+        return message(error);
+      },
+    );
+    const seen: unknown[] = [];
+    const stop = effect(() => void seen.push(view()));
+    broken = false;
+    retry();
+    flush();
+    expect(seen).toEqual(["no content", "content"]);
+    stop();
+  });
+
+  it("the nearest boundary takes the error", () => {
+    const bad = signal(false);
+    const outer = errorBoundary(
+      () =>
+        errorBoundary(() => {
+          effect(() => {
+            if (bad()) throw new Error("boom");
+          });
+          return "fine";
+        }, () => "inner"),
+      () => "outer",
+    );
+    let shown: unknown;
+    const stop = effect(() => {
+      const inner = outer();
+      shown = typeof inner === "function" ? inner() : inner;
+    });
+    bad(true);
+    flush();
+    expect(shown).toBe("inner");
+    stop();
+  });
+});
+
+describe("halt", () => {
+  it("one resetHalt() is enough when a computed fails while catching up", () => {
+    const a = signal(0);
+    const bad = signal(false);
+    const other = signal(0);
+    let runs = 0;
+    const c = computed(() => {
+      if (a() === 1) {
+        effect(() => {
+          throw new Error("inner");
+        });
+      }
+      return a();
+    });
+    const stop = effectScope(() => {
+      effect(() => {
+        if (bad()) throw new Error("first");
+      });
+      effect(() => {
+        try {
+          c();
+        } catch {
+          // met here
+        }
+      });
+      effect(() => {
+        other();
+        runs++;
+      });
+    });
+    bad(true);
+    a(1);
+    expect(flush).toThrow("first");
+    bad(false);
+    resetHalt();
+    other(1);
+    flush();
+    expect(runs).toBe(2);
+    stop();
+  });
+
+  it("a cleanup error inside batch() doesn't surface from a later, unrelated stop", () => {
+    const on = signal(true);
+    const inner = computed(() => {
+      onCleanup(() => {
+        throw new Error("cleanup");
+      });
+      return 1;
+    });
+    const outer = computed(() => (on() ? inner() : 0));
+    outer();
+    batch(() => {
+      on(false);
+      outer();
+    });
+    expect(flush).toThrow("cleanup");
+    expect(effectScope(() => {})).not.toThrow();
+  });
+});
+
+describe("getOwner / runWithOwner", () => {
+  it("getOwner is what is running, and nothing outside", () => {
+    const seen: (OwnerNode | undefined)[] = [];
+    expect(getOwner()).toBeUndefined();
+    const stop = effectScope(() => {
+      seen.push(getOwner());
+      effect(() => void seen.push(getOwner()));
+    });
+    expect(seen.every(Boolean)).toBe(true);
+    expect(seen[0]).not.toBe(seen[1]);
+    expect(getOwner()).toBeUndefined();
+    stop();
+  });
+
+  it("creates under the given owner, untracked, and restores after a throw", () => {
+    const a = signal(0);
+    const unread = signal(0);
+    let owner: OwnerNode | undefined;
+    let runs = 0;
+    let outerRuns = 0;
+    const stop = effectScope(() => {
+      owner = getOwner();
+    });
+    const stopOuter = effect(() => {
+      outerRuns++;
+      runWithOwner(owner, () => {
+        unread();
+        effect(() => {
+          a();
+          runs++;
+        });
+      });
+    });
+    unread(1);
+    stopOuter();
+    a(1);
+    flush();
+    expect([outerRuns, runs]).toEqual([1, 2]);
+    stop();
+    a(2);
+    flush();
+    expect(runs).toBe(2);
+
+    expect(() =>
+      runWithOwner(owner, () => {
+        throw new Error("boom");
+      }),
+    ).toThrow("boom");
+    expect(getOwner()).toBeUndefined();
+  });
+
+  it("with no owner, what it creates outlives the effect around it", () => {
+    const a = signal(0);
+    let runs = 0;
+    let end!: () => void;
+    const stop = effect(() => {
+      end = runWithOwner(undefined, () =>
+        effect(() => {
+          a();
+          runs++;
+        }),
+      );
+    });
+    stop();
+    a(1);
+    flush();
+    expect(runs).toBe(2);
+    end();
+  });
+
+  it("a cleanup can still read what its owner depended on", () => {
+    const log: string[] = [];
+    const resource = computed(() => {
+      log.push("open");
+      onCleanup(() => log.push("close"));
+      return 1;
+    });
+    const stop = effect(() => {
+      resource();
+      effect(() => {
+        onCleanup(() => log.push(`child ${resource()}`));
+      });
+    });
+    stop();
+    expect(log).toEqual(["open", "child 1", "close"]);
+  });
+});

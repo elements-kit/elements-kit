@@ -1,3 +1,4 @@
+import { runWithOwner } from "@/signals";
 import { scope } from "@/signals/scope";
 
 /**
@@ -22,7 +23,8 @@ export function render(
   setup: () => Node | null | undefined,
 ): () => void {
   const [result, stop] = scope(setup);
-  if (result) target.appendChild(result);
+  // Connect callbacks fire here: they must not belong to the caller's effect.
+  if (result) runWithOwner(undefined, () => target.appendChild(result));
   return () => {
     if (result) {
       (result as unknown as Partial<Disposable>)[Symbol.dispose]?.();

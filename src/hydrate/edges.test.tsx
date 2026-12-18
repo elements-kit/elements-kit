@@ -4,7 +4,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToString } from "../server";
 import { hydrate } from "./index";
-import { signal, flush } from "../signals";
+import { effect, errorBoundary, flush, resetHalt, signal } from "../signals";
 import { For } from "../for";
 import { Fragment } from "../jsx-runtime/fragment";
 
@@ -91,6 +91,39 @@ describe("hydrate edges — nested dynamics", () => {
 });
 
 describe("hydrate edges — For", () => {
+  it("a claimed row that throws later shows the boundary's fallback", async () => {
+    const bad = signal(false);
+    const app = () => {
+      const view = errorBoundary(
+        () => (
+          <ul>
+            <For each={[1]} by={(n) => n}>
+              {(n) => {
+                effect(() => {
+                  if (bad()) throw new Error("row");
+                });
+                return <li>{n}</li>;
+              }}
+            </For>
+          </ul>
+        ),
+        (error) => (error() as Error).message,
+      );
+      return <div>{view}</div>;
+    };
+    const container = await serve(app);
+    hydrate(container, app);
+    expect(container.textContent).toBe("1");
+
+    try {
+      bad(true);
+      flush();
+      expect(container.textContent).toBe("row");
+    } finally {
+      resetHalt();
+    }
+  });
+
   it("claims an empty list and grows it afterwards", async () => {
     const items = signal<{ id: number; t: string }[]>([]);
     const app = () => (

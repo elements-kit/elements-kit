@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { effect, onCleanup, signal, flush } from "./signals";
 import { render } from "./render";
+import { createElement } from "./jsx-runtime/element";
 
 describe("render", () => {
   it("appends the node and unmount removes + disposes the scope", () => {
@@ -54,5 +55,31 @@ describe("render", () => {
     count(2);
     flush();
     expect(log).toEqual(["count:0", "count:1"]);
+  });
+
+  it("an element it connects from inside an effect doesn't belong to that effect", () => {
+    const text = signal("a");
+    const other = signal(0);
+    class XConn extends HTMLElement {
+      connectedCallback() {
+        this.append(createElement("span", { children: () => text() }) as Node);
+      }
+    }
+    customElements.define("x-render-conn", XConn);
+    const target = document.createElement("div");
+    document.body.append(target);
+    let unmount: (() => void) | undefined;
+    const stop = effect(() => {
+      other();
+      unmount ??= render(target, () => document.createElement("x-render-conn"));
+    });
+    other(1);
+    flush();
+    text("b");
+    flush();
+    expect(target.textContent).toBe("b");
+    stop();
+    unmount?.();
+    target.remove();
   });
 });
