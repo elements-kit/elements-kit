@@ -4,7 +4,7 @@ import { Children } from "elements-kit/jsx-runtime";
 // Inside elements-kit JSX, named slots are just properties — pass them as
 // props (`<CardComponent header={…}/>`) and place them in the template. No
 // `@slot()` decorator is needed here; `@slot()` is for filling a custom
-// element's slots imperatively from OUTSIDE elements-kit (React/vanilla), see
+// element's slots imperatively from OUTSIDE elements-kit, see
 // the Custom Elements guide. Fields are `@reactive` so a reassignment could
 // update live if the template read them as `{() => this.header}`.
 export class CardComponent {

@@ -100,7 +100,7 @@ const buildEnv = () => {
   fsMap.set(
     AUTO_IMPORT_ROOT,
     // `export {}`: the vfs treats an empty file as missing (TS6053) until the
-    // first packages are acquired — upstream always had bundled solid-js here.
+    // first packages are acquired.
     autoImportSpecifiers()
       .map((s) => `import '${s}';\n`)
       .join('') + 'export {};\n',

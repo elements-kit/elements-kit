@@ -605,7 +605,7 @@ describe("event handlers", () => {
 });
 
 // ---------------------------------------------------------------------------
-// React-compat input defaults: `defaultValue` / `defaultChecked` map to IDL
+// Input defaults: `defaultValue` / `defaultChecked` map to IDL
 // properties (not the literal attribute name).
 // ---------------------------------------------------------------------------
 

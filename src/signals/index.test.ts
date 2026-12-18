@@ -1647,12 +1647,11 @@ describe("enterprise: type guard robustness", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Regression tests ported from upstream alien-signals (post-v3.1.2)
+// Regressions: own writes, nested effects and shared links
 // ---------------------------------------------------------------------------
 
-describe("alien-signals regressions", () => {
-  // https://github.com/stackblitz/alien-signals/pull/112  (issue #99)
-  it("#99 consecutive inner resets through computed chain", () => {
+describe("regressions", () => {
+  it("consecutive inner resets through computed chain", () => {
     const s = signal(0);
     const c = computed(() => s());
     let runs = 0;
@@ -1680,7 +1679,6 @@ describe("alien-signals regressions", () => {
     expect(runs).toBe(7);
   });
 
-  // https://github.com/stackblitz/alien-signals/issues/115
   it("outer effect keeps responding to its own dep after inner re-runs", () => {
     const a = signal(0);
     const b = signal(0);
@@ -1876,8 +1874,7 @@ describe("disposal order (LIFO, depth-first reverse)", () => {
     expect(log).toEqual(["inner:cleanup", "computed:eval", "inner:run"]);
   });
 
-  // https://github.com/stackblitz/alien-signals/pull/111  (issue #105)
-  it("#105 signal and computed link to the same node in effectScope; reads there are not tracked by the enclosing effect", () => {
+  it("signal and computed link to the same node in effectScope; reads there are not tracked by the enclosing effect", () => {
     const a = signal(0);
     const b = computed(() => 0);
     let triggers = 0;

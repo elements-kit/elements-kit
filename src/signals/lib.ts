@@ -384,6 +384,9 @@ export function trigger(fn: () => void) {
 
 /** `hasReader`: the caller subscribes to `c` right after this returns. */
 function updateComputed(c: ComputedNode, hasReader: boolean): boolean {
+	// Taken first: a cleanup can stop the last reader, or read `c` again.
+	const watched = c.subs !== undefined;
+	const oldValue = c.value;
 	if (c.lastChild !== undefined || c.cleanup !== undefined) {
 		clean(c);
 	}
@@ -392,7 +395,6 @@ function updateComputed(c: ComputedNode, hasReader: boolean): boolean {
 		// Released by the dependency check or by one of its own cleanups.
 		return false;
 	}
-	const watched = c.subs !== undefined;
 	let errored = 0;
 	c.depsTail = undefined;
 	c.flags = ReactiveFlags.Mutable | ReactiveFlags.RecursedCheck;
@@ -402,7 +404,6 @@ function updateComputed(c: ComputedNode, hasReader: boolean): boolean {
 	try {
 		++cycle;
 		++busyDepth;
-		const oldValue = c.value;
 		// Coming out of an error counts as a change.
 		return oldValue !== (c.value = c.getter(oldValue)) || (flags & Errored) !== 0;
 	} catch (error) {
@@ -436,9 +437,12 @@ function updateSignal(s: SignalNode): boolean {
 /** Whether something `node` read changed. */
 function isStale(node: ReactiveNode): boolean {
 	const before = writes;
-	return checkDirty(node.deps!, node)
+	// No deps: stopped meanwhile.
+	return node.deps !== undefined && (
+		checkDirty(node.deps, node)
 		// A cleanup or getter that ran in the check wrote: maybe to a source already passed.
-		|| (writes !== before && checkDirty(node.deps!, node));
+		|| (writes !== before && node.deps !== undefined && checkDirty(node.deps, node))
+	);
 }
 
 function run(e: EffectNode): void {
@@ -688,7 +692,8 @@ export function flush(): void {
 	} finally {
 		flushing = false;
 		// What a failed flush still owes: first runs, and a cleanup's error.
-		if (parked || queues[EFFECT].length || queues[POST].length) {
+		// Not after a loop: a first run could start it again.
+		if (passes <= PASS_LIMIT && (parked || queues[EFFECT].length || queues[POST].length)) {
 			schedule();
 		}
 	}
@@ -906,7 +911,7 @@ function dispose(node: OwnerNode): void {
 	// Never computed: its first read still runs it, once.
 	node.flags = 'getter' in node && !node.flags ? Disposed | ReactiveFlags.Dirty : Disposed | (node.flags & Errored);
 	release(node);
-	if (parked && !flushing && !runDepth) {
+	if (parked && !flushing && !runDepth && !busyDepth) {
 		unpark();
 	}
 }
@@ -1065,9 +1070,9 @@ function disposeAllDepsInReverse(sub: ReactiveNode): void {
 }
 
 function purgeDeps(sub: ReactiveNode) {
-	const depsTail = sub.depsTail;
-	let dep = depsTail !== undefined ? depsTail.nextDep : sub.deps;
-	while (dep !== undefined) {
-		dep = unlink(dep, sub);
+	// Re-read each step: unlinking can run cleanups that dispose this node.
+	let dep;
+	while ((dep = sub.depsTail !== undefined ? sub.depsTail.nextDep : sub.deps) !== undefined) {
+		unlink(dep, sub);
 	}
 }

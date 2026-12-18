@@ -816,3 +816,143 @@ describe("no lost updates or endless flushes", () => {
     expect([runs, other]).toEqual([1, 1]);
   });
 });
+
+describe("stopping something in the middle of an update", () => {
+  it("a loop that creates a new post effect each time is not started again", async () => {
+    const open = signal(false);
+    let on = true;
+    let errors = 0;
+    const queue = vi
+      .spyOn(globalThis, "queueMicrotask")
+      .mockImplementation((fn) => {
+        void Promise.resolve()
+          .then(fn)
+          .catch(() => {
+            if (++errors > 3) on = false;
+          });
+      });
+    const stop = effect(() => {
+      open();
+      postEffect(() => {
+        if (on) open(!open());
+      });
+    });
+    try {
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(errors).toBe(1);
+    } finally {
+      stop();
+      queue.mockRestore();
+    }
+  });
+
+  it("the other readers of a computed that stops one still update", () => {
+    const id = signal(0);
+    const tick = signal(0);
+    let stop!: () => void;
+    const selected = computed(() => {
+      if (id() === 1) stop();
+      return id();
+    });
+    const row = computed(() => selected() + tick());
+    const seen: number[] = [];
+    effect(() => void seen.push(selected()));
+    stop = effect(() => void row());
+    tick(1);
+    id(1);
+    flush();
+    expect(seen).toEqual([0, 1]);
+  });
+
+  it("a signal keeps notifying after a cleanup stopped its reader mid-run", () => {
+    const s = signal(0);
+    const open = signal(true);
+    let stop!: () => void;
+    const c = computed(() => {
+      onCleanup(() => stop());
+      return s();
+    });
+    stop = effect(() => {
+      if (open()) {
+        c();
+        s();
+      }
+    });
+    open(false);
+    flush();
+    const seen: number[] = [];
+    effect(() => void seen.push(s()));
+    s(1);
+    flush();
+    expect(seen).toEqual([0, 1]);
+  });
+
+  it("a computed can stop its reader and then write", () => {
+    const s = signal(0);
+    const other = signal(0);
+    const seen: number[] = [];
+    let stop!: () => void;
+    effect(() => void seen.push(other()));
+    const c = computed(() => {
+      if (s()) {
+        stop();
+        other(1);
+      }
+      return 0;
+    });
+    stop = effect(() => void c());
+    s(1);
+    flush();
+    expect(seen).toEqual([0, 1]);
+  });
+
+  it("an earlier cleanup's error does not cut a later cleanup short", () => {
+    let stopped = false;
+    const stopA = effectScope(() => {});
+    const stopB = effectScope(() => onCleanup(() => (stopped = true)));
+    const stop = effectScope(() => {
+      onCleanup(() => {
+        stopA();
+        stopB();
+      });
+      onCleanup(() => {
+        throw new Error("first");
+      });
+    });
+    expect(stop).toThrow("first");
+    expect(stopped).toBe(true);
+  });
+
+  it("a computed's cleanup can read the computed", () => {
+    const s = signal(0);
+    const seen: number[] = [];
+    effect(() => void s());
+    const c: () => number = computed(() => {
+      onCleanup(() => void c());
+      return s();
+    });
+    effect(() => void seen.push(c()));
+    s(1);
+    flush();
+    expect(seen).toEqual([0, 1]);
+  });
+
+  it("a computed whose cleanup stops its last reader leaves no effect running", () => {
+    const s = signal(0);
+    const inner = signal(0);
+    let stop!: () => void;
+    let runs = 0;
+    const c = computed(() => {
+      effect(() => void (inner(), runs++));
+      onCleanup(() => stop());
+      return s();
+    });
+    stop = effect(() => void c());
+    s(1);
+    flush();
+    const before = runs;
+    inner(1);
+    flush();
+    expect(runs).toBe(before);
+  });
+});

@@ -142,7 +142,7 @@ document.addEventListener(
 ```
 
 ```tsx
-// React / Vue / Svelte — render the attribute, never mutate the node.
+// In a virtual-DOM framework — render the attribute, never mutate the node.
 // `this.remove()` leaves the vdom believing the <img> is still mounted, and
 // the next re-render puts it back.
 const [failed, setFailed] = useState(false);

@@ -183,7 +183,7 @@ export function createTypeAcquisition(fsMap: Map<string, string>): TypeAcquisiti
       for (const [path, content] of pkg.files) fsMap.set(`${MOUNT_PREFIX}${name}${path}`, content);
     }
 
-    // solid 2.x dropped the ./web entry, so the re-export shim must also be patched into the
+    // A host may not export the subpath, so the re-export shim must also be patched into the
     // host's exports map or it never resolves.
     for (const { host, subpath, target } of aliases) {
       fsMap.set(`${MOUNT_PREFIX}${host}${subpath}.d.ts`, `export * from '${target}';\n`);

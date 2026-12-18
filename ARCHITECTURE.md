@@ -65,7 +65,7 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 - Computeds re-evaluate lazily on the next read, also right after a write. Effects re-run in the next flush: on a microtask, or at `flush()`.
 - Several writes before a flush run each effect once, with the latest values.
 - An effect that writes a dep it read (directly, or via a child effect or computed) is queued again if that dep changed, and runs later in the same flush. It repeats until its deps settle. A body that throws isn't queued again.
-- A flush that has gone over its queues 100,000 times never settles. It throws `An effect keeps changing what it reads` and ends like any uncaught error. A boundary does not take this one.
+- A flush that has gone over its queues 100,000 times never settles. It throws `An effect keeps changing what it reads` and ends like any uncaught error, but effects still owed a first run wait for the next write or `flush()`. A boundary does not take this one.
 - A flush repeats two steps until nothing is queued: all effects, including those they queue; then the post effects waiting at that point. What those queue belongs to the next round, so a post effect can read a signal another one just wrote before the DOM shows it.
 - Nested effects flush outer-first. So a `postEffect` holding a queued effect runs along with the effects. Disposal order: §6.
 

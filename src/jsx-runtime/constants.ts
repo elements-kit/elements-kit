@@ -136,7 +136,7 @@ export const BooleanAttributes: Set<string> = new Set([
   "sharedstoragewritable",
 ]);
 
-/** React-compat property→attribute aliases (dom-expressions `Aliases`). */
+/** Property→attribute aliases (dom-expressions `Aliases`). */
 export const AttrAliases: Record<string, string> = {
   className: "class",
   htmlFor: "for",

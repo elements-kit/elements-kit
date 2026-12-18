@@ -12,7 +12,7 @@ import { attachDisposables } from "./dispose";
 import "../polyfill";
 import type { JSX as DomJSX } from "dom-expressions/src/jsx";
 
-// dom-expressions' `DOMAttributes` mixes in several Solid namespaces the
+// dom-expressions' `DOMAttributes` mixes in several namespaces the
 // elements-kit runtime never wires: `applyProps`/`setProp` (properties.ts)
 // handle only `on:`, `prop:`, `class:`, `style:`, `xlink:`/`xml:`, bare
 // `class`/`style`, `children`, `ref`, and plain attributes. Left in the types,

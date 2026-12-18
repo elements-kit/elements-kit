@@ -185,9 +185,10 @@ export function createReactiveSystem({
 			if (sub.flags & ReactiveFlags.Dirty) {
 				dirty = true;
 			} else if ((flags & (ReactiveFlags.Mutable | ReactiveFlags.Dirty)) === (ReactiveFlags.Mutable | ReactiveFlags.Dirty)) {
-				const subs = dep.subs!;
 				if (update(dep)) {
-					if (subs.nextSub !== undefined) {
+					// Read after: the update can stop readers.
+					const subs = dep.subs;
+					if (subs !== undefined) {
 						shallowPropagate(subs);
 					}
 					dirty = true;
@@ -212,10 +213,9 @@ export function createReactiveSystem({
 				link = stack!.value;
 				stack = stack!.prev;
 				if (dirty) {
-					// None when updating what it reads stopped its readers.
-					const subs = sub.subs;
 					if (update(sub)) {
-						if (subs !== undefined && subs.nextSub !== undefined) {
+						const subs = sub.subs;
+						if (subs !== undefined) {
 							shallowPropagate(subs);
 						}
 						sub = link.sub;

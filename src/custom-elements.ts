@@ -62,7 +62,7 @@ type AnyCtor = CustomElementConstructor;
 
 // ─ Raw type extractors ────────────────────────────────────────────────────────
 // Framework-agnostic views of a custom-element class, for use OUTSIDE
-// elements-kit JSX (React/Svelte/Vue/Angular wrappers, vanilla DOM). The JSX
+// elements-kit JSX (other frameworks' wrappers, vanilla DOM). The JSX
 // presentation layer (named slot props, `on:*`, MaybeReactive wraps) is built on top
 // of these in src/jsx-runtime/infer.ts.
 
