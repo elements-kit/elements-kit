@@ -65,10 +65,10 @@ export class Slot {
         (node as unknown as Disposable)[Symbol.dispose]?.();
       node = next;
     }
-    const range = document.createRange();
-    range.setStartAfter(this.#start);
-    range.setEndBefore(this.#end);
-    range.deleteContents();
+    // A loop, not a Range: deleting a Range can scan every node in the parent.
+    if (this.#start.parentNode !== this.#end.parentNode) return;
+    let next: ChildNode | null;
+    while ((next = this.#start.nextSibling) && next !== this.#end) next.remove();
   }
 
   /**

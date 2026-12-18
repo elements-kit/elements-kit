@@ -6,7 +6,7 @@ import {
   SVG_NAMESPACE,
   SvgElements,
 } from "./constants";
-import { effectScope, runWithOwner, untracked } from "../signals";
+import { effectScope, getOwner, untracked } from "../signals";
 import { getRenderer } from "./renderer";
 import { attachDisposables } from "./dispose";
 import "../polyfill";
@@ -107,7 +107,7 @@ function createFunctionElement(
   let el: Element | DocumentFragment | null | undefined;
   let dispose!: () => void;
 
-  runWithOwner(undefined, () => {
+  untracked(() => {
     dispose = effectScope(() => {
       el = type(props);
       if (typeof ref === "function" && el instanceof Element) ref(el);
@@ -115,7 +115,7 @@ function createFunctionElement(
   });
   const result = el as Element | DocumentFragment | null;
   if (result instanceof Element || result instanceof DocumentFragment) {
-    attachDisposables(result, new Set([dispose]));
+    own(result, dispose);
   } else {
     dispose();
   }
@@ -135,7 +135,7 @@ function createNodeElement(
   let el: Element | DocumentFragment | null | undefined;
   let dispose!: () => void;
 
-  runWithOwner(undefined, () => {
+  untracked(() => {
     dispose = effectScope(() => {
       applyProps(node, props);
       el = renderNode(node);
@@ -145,12 +145,18 @@ function createNodeElement(
   const result = el as Element | DocumentFragment | null;
 
   if (result instanceof Element || result instanceof DocumentFragment) {
-    attachDisposables(result, new Set([dispose]));
+    own(result, dispose);
   } else {
     dispose();
   }
 
   return result;
+}
+
+// The element's scope belongs to the running owner (its creator, not its DOM
+// position). No owner: the element carries its disposer for whoever drops it.
+function own(el: Element | DocumentFragment, dispose: () => void): void {
+  if (getOwner() === undefined) attachDisposables(el, new Set([dispose]));
 }
 
 // ─ Node helpers ───────────────────────────────────────────────────────────────

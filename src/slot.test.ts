@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { Slot } from "./slot";
 import { resolveNode } from "./jsx-runtime/children";
+import { createElement } from "./jsx-runtime/element";
+import { effectScope, flush, signal } from "./signals";
 
 // ---------------------------------------------------------------------------
 // Slot — direct API tests
@@ -160,5 +162,40 @@ describe("Slot — get()", () => {
       (n) => n.nodeType !== Node.COMMENT_NODE,
     );
     expect(between.length).toBe(0);
+  });
+});
+
+describe("Slot — disposal of dropped content", () => {
+  it("disposes a no-owner element when it's replaced", () => {
+    const x = signal(0);
+    const s = new Slot();
+    const host = document.createElement("div");
+    host.appendChild(s.get());
+    // Built at top level: no owner, so the slot that drops it disposes it.
+    const el = createElement("span", { children: () => x() }) as Element;
+    s.set(el);
+    x(1); flush();
+    expect(el.textContent).toBe("1");
+    s.set(document.createTextNode("other"));
+    x(2); flush();
+    expect(el.textContent).not.toBe("2");
+  });
+
+  it("doesn't dispose an owned element; its owner does", () => {
+    const x = signal(0);
+    const s = new Slot();
+    const host = document.createElement("div");
+    host.appendChild(s.get());
+    let el!: Element;
+    const stop = effectScope(() => {
+      el = createElement("span", { children: () => x() }) as Element;
+    });
+    s.set(el);
+    s.set(document.createTextNode("other"));
+    x(1); flush();
+    expect(el.textContent).toBe("1");
+    stop();
+    x(2); flush();
+    expect(el.textContent).not.toBe("2");
   });
 });
