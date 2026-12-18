@@ -6,16 +6,14 @@ import {
   effectScope,
   flush,
   onCleanup,
-  resetHalt,
   signal,
   untracked,
 } from "./index";
 import { scope } from "./scope";
 import type { Signal } from "./index";
 
-// A failing test can leave the engine halted; reset so tests stay isolated.
+// Run what a test left queued, so it does not reach the next one.
 afterEach(() => {
-  resetHalt();
   try {
     flush();
   } catch {
@@ -1553,7 +1551,6 @@ describe("own writes: scenarios", () => {
       // No re-run after a throw.
       expect(runs).toBe(3);
       expect(s()).toBe("pending");
-      resetHalt();
       shouldThrow = false;
       s("idle");
       flush();
@@ -1576,7 +1573,6 @@ describe("own writes: scenarios", () => {
         }),
       ).toThrow("boom");
       expect(runs).toBe(1);
-      resetHalt();
       shouldThrow = false;
       s("idle");
       flush();
@@ -1835,7 +1831,6 @@ describe("own writes: edge cases", () => {
     });
     // The re-run is queued; the computed's error surfaces from flush().
     expect(() => flush()).toThrow("boom");
-    resetHalt();
     s(2);
     flush();
     expect(last).toBe(2);
@@ -1891,11 +1886,10 @@ describe("own writes: edge cases", () => {
     });
     flush();
     x(1);
-    // The write succeeds; the error surfaces from flush(), which then halts.
+    // The write succeeds; the error surfaces from flush(), which drops the waiting effects.
     expect(() => flush()).toThrow("A failed");
-    resetHalt();
     flush();
-    // Waiting effects are dropped on reset; the write itself stays applied.
+    // The dropped effects do not run; the write itself stays applied.
     expect(b()).toBe(1);
     expect(seenB).toEqual([0]);
     b(2);

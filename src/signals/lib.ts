@@ -16,7 +16,8 @@ interface EffectScopeNode extends OwnerNode {
 }
 
 interface EffectNode extends OwnerNode {
-	fn(): (() => void) | void;
+	fn: () => void;
+	type: 0 | 1;
 }
 
 interface ComputedNode<T = any> extends OwnerNode {
@@ -51,13 +52,15 @@ const Errored: number = 128;
 
 let cycle = 0;
 let runDepth = 0;
+// Getters and cleanups running right now: a flush() inside would run effects over half-done work.
+let busyDepth = 0;
+// Grows with every change to a signal.
+let writes = 0;
 let batchDepth = 0;
-let notifyIndex = 0;
-let queuedLength = 0;
 let scheduled = false;
 let flushing = false;
-// Set by an effect error no boundary took: queued effects stop running.
-let halted = false;
+// A flush that needs more passes over its queues never settles.
+const PASS_LIMIT = 100_000;
 let failedCount = 0;
 let parked = false;
 let parkedError: unknown;
@@ -66,7 +69,10 @@ let activeSub: ReactiveNode | undefined;
 // activeSub it is not cleared by untracked().
 let activeOwner: OwnerNode | undefined;
 
-const queued: (EffectNode | undefined)[] = [];
+const EFFECT = 0;
+export const POST = 1;
+// Effects waiting to run, by type: post effects go last.
+const queues: [EffectNode[], EffectNode[]] = [[], []];
 // Failed effects and the boundary that took their error.
 const failedNodes = new WeakMap<OwnerNode, BoundaryNode>();
 // What the getter of an Errored computed threw.
@@ -85,7 +91,7 @@ const {
 		return updateSignal(node);
 	},
 	notify(effect: EffectNode) {
-		queued[queuedLength++] = effect;
+		queues[effect.type].push(effect);
 		effect.flags &= ~ReactiveFlags.Watching;
 	},
 	unwatched(node: SignalNode | ComputedNode) {
@@ -128,6 +134,10 @@ export function runWithOwner<T>(owner: OwnerNode | undefined, fn: () => T): T {
 	} finally {
 		activeOwner = prevOwner;
 		activeSub = prevSub;
+		if (owner !== undefined && owner.flags & Disposed) {
+			// Nothing would ever stop what `fn` created.
+			release(owner);
+		}
 	}
 }
 
@@ -161,25 +171,9 @@ export function startBatch() {
 }
 
 export function endBatch() {
-	if (!--batchDepth && (parked || notifyIndex < queuedLength)) {
+	if (!--batchDepth && (parked || queues[EFFECT].length || queues[POST].length)) {
 		schedule();
 	}
-}
-
-export function isSignal(fn: () => void): boolean {
-	return fn.name === 'bound ' + signalOper.name;
-}
-
-export function isComputed(fn: () => void): boolean {
-	return fn.name === 'bound ' + computedOper.name;
-}
-
-export function isEffect(fn: () => void): boolean {
-	return fn.name === 'bound ' + effectOper.name;
-}
-
-export function isEffectScope(fn: () => void): boolean {
-	return fn.name === 'bound ' + effectScopeOper.name;
 }
 
 export function signal<T>(): {
@@ -224,9 +218,10 @@ export function computed<T>(getter: (previousValue?: T) => T): () => T {
 	return computedOper.bind(c) as () => T;
 }
 
-export function effect(fn: () => void | (() => void)): () => void {
+export function effect(fn: () => void, type: 0 | 1 = EFFECT): () => void {
 	const e: EffectNode = {
 		fn,
+		type,
 		owner: undefined,
 		lastChild: undefined,
 		prevSibling: undefined,
@@ -241,6 +236,13 @@ export function effect(fn: () => void | (() => void)): () => void {
 	if (activeOwner !== undefined) {
 		attach(e, activeOwner);
 	}
+	if (type === POST) {
+		// First run: in the flush, once the DOM is built.
+		e.flags = ReactiveFlags.Dirty;
+		queues[POST].push(e);
+		schedule();
+		return dispose.bind(undefined, e);
+	}
 	const prevSub = setActiveSub(e);
 	const prevOwner = activeOwner;
 	activeOwner = e;
@@ -248,10 +250,7 @@ export function effect(fn: () => void | (() => void)): () => void {
 	let error: unknown;
 	try {
 		++runDepth;
-		const cleanup = e.fn();
-		if (cleanup !== undefined) {
-			addCleanup(e, cleanup);
-		}
+		fn();
 	} catch (err) {
 		failed = true;
 		error = err;
@@ -268,12 +267,11 @@ export function effect(fn: () => void | (() => void)): () => void {
 	if (e.flags & ReactiveFlags.Recursed) {
 		requeue(e, failed);
 	}
-	// With no boundary this halts, and the creator gets the error.
+	// With no boundary the creator gets the error.
 	if (failed && !fail(e, error, prevOwner)) {
-		halted = true;
 		throw error;
 	}
-	return effectOper.bind(e);
+	return dispose.bind(undefined, e);
 }
 
 /** Owns what `fn` creates; reads inside `fn` are not tracked. */
@@ -292,16 +290,20 @@ export function effectScope(fn: () => void): () => void {
 	const prevSub = setActiveSub(undefined);
 	const prevOwner = activeOwner;
 	activeOwner = e;
+	let done = false;
 	try {
 		fn();
+		done = true;
 	} finally {
 		activeSub = prevSub;
 		activeOwner = prevOwner;
-		if (e.flags & Disposed) {
+		if (!done || e.flags & Disposed) {
+			// After a throw the caller has no stop function: release it here.
+			detach(e);
 			releaseLate(e);
 		}
 	}
-	return effectScopeOper.bind(e);
+	return dispose.bind(undefined, e);
 }
 
 /**
@@ -350,47 +352,6 @@ export function errorBoundary<T, U>(fn: () => T, fallback: (error: () => unknown
 	});
 }
 
-/**
- * Lets effects run again after an error that no boundary took. The effects
- * that were waiting are dropped: each runs again on its next change.
- */
-export function resetHalt(): void {
-	if (halted) {
-		// Still halted while catching up: what fails here is met by its reader.
-		const prevSub = activeSub;
-		activeSub = undefined;
-		while (notifyIndex < queuedLength) {
-			const effect = queued[notifyIndex]!;
-			queued[notifyIndex++] = undefined;
-			if (!(effect.flags & Disposed)) {
-				// Bring what it reads up to date, as its run would have, so later changes reach it.
-				for (let link = effect.deps; link !== undefined; link = link.nextDep) {
-					const dep = link.dep as SignalNode | ComputedNode;
-					if ('getter' in dep) {
-						try {
-							computedOper.call(dep);
-						} catch {
-							// a failed computed: the effect meets the error when it next runs
-						}
-					} else if (dep.flags & ReactiveFlags.Dirty && updateSignal(dep)) {
-						shallowPropagate(dep.subs!);
-					}
-				}
-				if (!(effect.flags & Disposed)) {
-					effect.flags = ReactiveFlags.Watching;
-				}
-			}
-		}
-		activeSub = prevSub;
-		notifyIndex = 0;
-		queuedLength = 0;
-		halted = false;
-		if (parked && !batchDepth) {
-			schedule();
-		}
-	}
-}
-
 export function trigger(fn: () => void) {
 	const sub: ReactiveNode = {
 		deps: undefined,
@@ -410,6 +371,7 @@ export function trigger(fn: () => void) {
 			link = unlink(link, sub);
 			const subs = dep.subs;
 			if (subs !== undefined) {
+				++writes;
 				propagate(subs, !!runDepth);
 				shallowPropagate(subs);
 			}
@@ -423,7 +385,7 @@ export function trigger(fn: () => void) {
 /** `hasReader`: the caller subscribes to `c` right after this returns. */
 function updateComputed(c: ComputedNode, hasReader: boolean): boolean {
 	if (c.lastChild !== undefined || c.cleanup !== undefined) {
-		cleanParked(c);
+		clean(c);
 	}
 	const flags = c.flags;
 	if (flags & Disposed) {
@@ -439,6 +401,7 @@ function updateComputed(c: ComputedNode, hasReader: boolean): boolean {
 	activeOwner = c;
 	try {
 		++cycle;
+		++busyDepth;
 		const oldValue = c.value;
 		// Coming out of an error counts as a change.
 		return oldValue !== (c.value = c.getter(oldValue)) || (flags & Errored) !== 0;
@@ -448,6 +411,7 @@ function updateComputed(c: ComputedNode, hasReader: boolean): boolean {
 		errored = Errored;
 		return true;
 	} finally {
+		--busyDepth;
 		activeSub = prevSub;
 		activeOwner = prevOwner;
 		if (c.flags & Disposed) {
@@ -469,17 +433,25 @@ function updateSignal(s: SignalNode): boolean {
 	return s.currentValue !== (s.currentValue = s.pendingValue);
 }
 
+/** Whether something `node` read changed. */
+function isStale(node: ReactiveNode): boolean {
+	const before = writes;
+	return checkDirty(node.deps!, node)
+		// A cleanup or getter that ran in the check wrote: maybe to a source already passed.
+		|| (writes !== before && checkDirty(node.deps!, node));
+}
+
 function run(e: EffectNode): void {
 	const flags = e.flags;
 	if (
 		flags & ReactiveFlags.Dirty
 		|| (
 			flags & ReactiveFlags.Pending
-			&& checkDirty(e.deps!, e)
+			&& isStale(e)
 		)
 	) {
 		if (e.lastChild !== undefined || e.cleanup !== undefined) {
-			cleanParked(e);
+			clean(e);
 		}
 	} else {
 		if (!(e.flags & Disposed)) {
@@ -495,6 +467,7 @@ function run(e: EffectNode): void {
 	e.flags = ReactiveFlags.Watching | ReactiveFlags.RecursedCheck;
 	const prevSub = setActiveSub(e);
 	const prevOwner = activeOwner;
+	const fn = e.fn;
 	// Kept: stopping itself in its body clears the field.
 	const owner = e.owner;
 	activeOwner = e;
@@ -503,10 +476,7 @@ function run(e: EffectNode): void {
 	try {
 		++cycle;
 		++runDepth;
-		const cleanup = e.fn();
-		if (cleanup !== undefined) {
-			addCleanup(e, cleanup);
-		}
+		fn();
 	} catch (err) {
 		failed = true;
 		error = err;
@@ -526,7 +496,6 @@ function run(e: EffectNode): void {
 	}
 	if (failed) {
 		if (!fail(e, error, owner)) {
-			halted = true;
 			throw error;
 		}
 	} else if (failedCount) {
@@ -548,14 +517,14 @@ function requeue(e: EffectNode, failed: boolean): void {
 	}
 	// RecursedCheck: the check below must not queue `e`.
 	e.flags = (flags & ~ReactiveFlags.Recursed) | ReactiveFlags.RecursedCheck;
-	const dirty = !!(flags & ReactiveFlags.Dirty) || (e.deps !== undefined && checkDirty(e.deps, e));
+	const dirty = !!(flags & ReactiveFlags.Dirty) || (e.deps !== undefined && isStale(e));
 	if (e.flags & Disposed) {
 		return;
 	}
 	if (dirty && !failed) {
 		// Queued, so not watching.
 		e.flags = ReactiveFlags.Dirty;
-		queued[queuedLength++] = e;
+		queues[e.type].push(e);
 		if (!batchDepth) {
 			schedule();
 		}
@@ -609,7 +578,7 @@ function retry(this: BoundaryNode): void {
 		const flags = node.flags;
 		node.flags = (flags & ~ReactiveFlags.Watching) | ReactiveFlags.Dirty;
 		if (flags & ReactiveFlags.Watching) {
-			queued[queuedLength++] = node as EffectNode;
+			queues[(node as EffectNode).type].push(node as EffectNode);
 		}
 	}
 	// Its only child is the content.
@@ -680,7 +649,7 @@ function refreshOne(node: OwnerNode): void {
 		flags & ReactiveFlags.Dirty
 		|| (
 			flags & ReactiveFlags.Pending
-			&& checkDirty(node.deps!, node)
+			&& isStale(node)
 		)
 	) {
 		if (updateComputed(node as ComputedNode, false)) {
@@ -695,36 +664,104 @@ function refreshOne(node: OwnerNode): void {
 }
 
 /**
- * Runs queued effects now; writes schedule this on a microtask.
- * Does nothing inside a batch or an effect, while already flushing, or while halted.
+ * Runs queued effects now, post effects last; writes schedule this on a microtask.
+ * Does nothing while a flush, a batch, an effect, a computed or a cleanup is running.
+ * An error no boundary takes ends the flush: the effects still waiting run on their next change.
  */
 export function flush(): void {
-	if (flushing || batchDepth || runDepth || halted) {
+	if (flushing || batchDepth || runDepth || busyDepth) {
 		return;
 	}
 	flushing = true;
+	let passes = 0;
 	try {
-		while (notifyIndex < queuedLength) {
-			const effect = queued[notifyIndex]!;
-			if (effect.owner !== undefined && effect.flags & (ReactiveFlags.Dirty | ReactiveFlags.Pending)) {
-				// Owners first: one that re-runs disposes this effect, which then must not run.
-				refresh(effect.owner);
+		while (queues[EFFECT].length || queues[POST].length) {
+			if (++passes > PASS_LIMIT) {
+				throw new Error('An effect keeps changing what it reads');
 			}
-			queued[notifyIndex++] = undefined;
-			run(effect);
+			runQueue(queues[EFFECT].length ? EFFECT : POST);
 		}
-		notifyIndex = 0;
-		queuedLength = 0;
+	} catch (error) {
+		// After a loop no retry is kept: it could be what loops.
+		dropQueued(passes <= PASS_LIMIT);
+		throw error;
 	} finally {
 		flushing = false;
+		// What a failed flush still owes: first runs, and a cleanup's error.
+		if (parked || queues[EFFECT].length || queues[POST].length) {
+			schedule();
+		}
 	}
 	if (parked) {
 		unpark();
 	}
 }
 
+/** Runs the effects of one type waiting now; what they queue waits for its turn. */
+function runQueue(type: 0 | 1): void {
+	const effects = queues[type];
+	queues[type] = [];
+	let i = 0;
+	try {
+		while (i < effects.length) {
+			const e = effects[i];
+			if (e.owner !== undefined && e.flags & (ReactiveFlags.Dirty | ReactiveFlags.Pending)) {
+				// Owners first: one that re-runs disposes this effect, which then must not run.
+				refresh(e.owner);
+			}
+			++i;
+			run(e);
+		}
+	} finally {
+		// Left by an uncaught error: dropQueued() takes care of them.
+		if (i < effects.length) {
+			queues[type] = effects.slice(i).concat(queues[type]);
+		}
+	}
+}
+
+/** After an error: empties the queues, except for effects still owed a first run and, with `keepRetries`, a retry. */
+function dropQueued(keepRetries: boolean): void {
+	const owed: typeof queues = [[], []];
+	for (let e; (e = queues[EFFECT].pop() ?? queues[POST].pop()) !== undefined;) {
+		if (e.flags & ReactiveFlags.Dirty && (failedNodes.has(e) ? keepRetries : e.deps === undefined)) {
+			owed[e.type].unshift(e);
+		} else if (!(e.flags & Disposed)) {
+			// Bring what it reads up to date, as its run would have, so later changes reach it.
+			for (let link = e.deps; link !== undefined; link = link.nextDep) {
+				const dep = link.dep as SignalNode | ComputedNode;
+				if ('getter' in dep) {
+					try {
+						computedOper.call(dep);
+					} catch {
+						// a failed computed: the effect meets the error when it next runs
+					}
+				} else if (dep.flags & ReactiveFlags.Dirty && updateSignal(dep)) {
+					shallowPropagate(dep.subs!);
+				}
+			}
+			if (!(e.flags & Disposed)) {
+				e.flags = ReactiveFlags.Watching;
+			}
+		}
+	}
+	[queues[EFFECT], queues[POST]] = owed;
+}
+
+/** Runs `fn` once, after the pending flush. */
+export function onFlush(fn: () => void): void {
+	schedule();
+	queueMicrotask(() => {
+		try {
+			fn();
+		} finally {
+			flush();
+		}
+	});
+}
+
 function schedule(): void {
-	if (!scheduled && !flushing && !halted) {
+	if (!scheduled && !flushing) {
 		scheduled = true;
 		queueMicrotask(scheduledFlush);
 	}
@@ -743,10 +780,12 @@ function computedOper<T>(this: ComputedNode<T>): T {
 			const prevSub = activeSub;
 			const prevOwner = activeOwner;
 			activeSub = activeOwner = undefined;
+			++busyDepth;
 			try {
 				this.value = this.getter();
 				this.flags = Disposed;
 			} finally {
+				--busyDepth;
 				activeSub = prevSub;
 				activeOwner = prevOwner;
 			}
@@ -760,7 +799,7 @@ function computedOper<T>(this: ComputedNode<T>): T {
 		|| (
 			flags & ReactiveFlags.Pending
 			&& (
-				checkDirty(this.deps!, this)
+				isStale(this)
 				|| (this.flags &= ~ReactiveFlags.Pending, false)
 			)
 		)
@@ -778,11 +817,13 @@ function computedOper<T>(this: ComputedNode<T>): T {
 		activeOwner = this;
 		let errored = 0;
 		try {
+			++busyDepth;
 			this.value = this.getter();
 		} catch (error) {
 			errors.set(this, error);
 			errored = Errored;
 		} finally {
+			--busyDepth;
 			activeSub = prevSub;
 			activeOwner = prevOwner;
 			if (this.flags & Disposed) {
@@ -809,6 +850,7 @@ function signalOper<T>(this: SignalNode<T>, ...value: [T]): T | void {
 			this.flags = ReactiveFlags.Mutable | ReactiveFlags.Dirty;
 			const subs = this.subs;
 			if (subs !== undefined) {
+				++writes;
 				propagate(subs, !!runDepth);
 				if (!batchDepth) {
 					schedule();
@@ -830,16 +872,6 @@ function signalOper<T>(this: SignalNode<T>, ...value: [T]): T | void {
 		}
 		return this.currentValue;
 	}
-}
-
-// effectOper and effectScopeOper are the disposers effect() and effectScope()
-// return. They stay separate so isEffect() and isEffectScope() can tell them apart.
-function effectOper(this: EffectNode): void {
-	dispose(this);
-}
-
-function effectScopeOper(this: EffectScopeNode): void {
-	dispose(this);
 }
 
 function attach(node: OwnerNode, owner: OwnerNode): void {
@@ -873,7 +905,7 @@ function dispose(node: OwnerNode): void {
 	detach(node);
 	// Never computed: its first read still runs it, once.
 	node.flags = 'getter' in node && !node.flags ? Disposed | ReactiveFlags.Dirty : Disposed | (node.flags & Errored);
-	releaseParked(node);
+	release(node);
 	if (parked && !flushing && !runDepth) {
 		unpark();
 	}
@@ -901,22 +933,6 @@ function park(error: unknown): void {
 	}
 }
 
-function cleanParked(node: OwnerNode): void {
-	try {
-		clean(node);
-	} catch (error) {
-		park(error);
-	}
-}
-
-function releaseParked(node: OwnerNode): void {
-	try {
-		release(node);
-	} catch (error) {
-		park(error);
-	}
-}
-
 /**
  * Disposes what the node's last run left: children newest first, then its cleanups.
  * Each keeps its dependencies until its own cleanups ran: they can still read them.
@@ -925,9 +941,6 @@ function clean(root: OwnerNode): void {
 	let node = root;
 	// Owners above `node` on the way down; a loop, so depth does not use the call stack.
 	let path: OwnerNode[] | undefined;
-	let failed = false;
-	let error: unknown;
-	// A cleanup that throws does not stop the rest; the first error is rethrown at the end.
 	for (;;) {
 		// Re-read each step: a cleanup can stop a sibling, which changes the list.
 		const child: OwnerNode | undefined = node.lastChild;
@@ -953,6 +966,7 @@ function clean(root: OwnerNode): void {
 			const prevSub = activeSub;
 			const prevOwner = activeOwner;
 			activeSub = activeOwner = undefined;
+			++busyDepth;
 			for (let i = typeof cleanup === 'function' ? 0 : cleanup.length - 1; i >= 0; i--) {
 				try {
 					if (typeof cleanup === 'function') {
@@ -960,13 +974,12 @@ function clean(root: OwnerNode): void {
 					} else {
 						cleanup[i]();
 					}
-				} catch (e) {
-					if (!failed) {
-						failed = true;
-						error = e;
-					}
+				} catch (error) {
+					// It does not stop the rest.
+					park(error);
 				}
 			}
+			--busyDepth;
 			activeSub = prevSub;
 			activeOwner = prevOwner;
 			if (node.lastChild !== undefined || node.cleanup !== undefined) {
@@ -979,14 +992,11 @@ function clean(root: OwnerNode): void {
 		dropDeps(node);
 		node = path!.pop()!;
 	}
-	if (failed) {
-		throw error;
-	}
 }
 
 /** For a computed nothing subscribes to any more: drops what it holds; the next read recomputes. */
 function sleep(node: ComputedNode): void {
-	cleanParked(node);
+	clean(node);
 	if (node.flags & Disposed) {
 		return;
 	}
@@ -1004,10 +1014,10 @@ function sleep(node: ComputedNode): void {
 /** For a node released while it ran: drops what it picked up after that. */
 function releaseLate(node: OwnerNode): void {
 	node.flags = Disposed;
-	releaseParked(node);
+	release(node);
 }
 
-function addCleanup(node: OwnerNode, fn: (() => void) | void): void {
+function addCleanup(node: OwnerNode, fn: () => void): void {
 	if (typeof fn !== 'function') {
 		return;
 	}
@@ -1021,16 +1031,13 @@ function addCleanup(node: OwnerNode, fn: (() => void) | void): void {
 	}
 }
 
-/** Drops what a disposed node's last run left, then its dependencies; a throw in the first does not skip the second. */
+/** Drops what a disposed node's last run left, then its dependencies. */
 function release(node: OwnerNode): void {
 	if (failedCount) {
 		settle(node);
 	}
-	try {
-		clean(node);
-	} finally {
-		dropDeps(node);
-	}
+	clean(node);
+	dropDeps(node);
 }
 
 function dropDeps(node: OwnerNode): void {
@@ -1051,26 +1058,10 @@ function disposeAllDepsInReverse(sub: ReactiveNode): void {
 		link = link.nextDep;
 	}
 	sub.depsTail = link;
-	let failed = false;
-	let error: unknown;
 	// Re-read each step: unlinking can run cleanups that dispose this node again.
-	// One that throws does not stop the rest; the first error is rethrown at the end.
 	do {
-		try {
-			do {
-				unlink(link, sub);
-			} while ((link = sub.depsTail) !== undefined);
-		} catch (e) {
-			if (!failed) {
-				failed = true;
-				error = e;
-			}
-			link = sub.depsTail;
-		}
-	} while (link !== undefined);
-	if (failed) {
-		throw error;
-	}
+		unlink(link, sub);
+	} while ((link = sub.depsTail) !== undefined);
 }
 
 function purgeDeps(sub: ReactiveNode) {

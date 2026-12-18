@@ -188,11 +188,11 @@ const theme = signal("light");
 const stop = effect(() => {
 //    ^?
   // Reads theme — becomes a dependency automatically
-  document.body.dataset.theme = theme();
+  localStorage.theme = theme();
 });
 
 theme("dark");
-flush();       // body.dataset.theme = "dark"
+flush();       // localStorage.theme = "dark"
 
 stop();        // Unsubscribe — no more updates
 ```
@@ -201,8 +201,8 @@ Effects track dependencies **dynamically** — only the signals actually read du
 
 Several writes before the microtask run the effect once, with the latest values. An effect that writes a signal it read is queued again and runs later in the same pass, until what it read stops changing.
 
-<Callout type="warn" title="An effect that never settles never ends">
-There is no loop guard. An effect that writes a new value to a signal it reads on every run keeps the pass going forever. Write only toward a value that stops changing.
+<Callout type="warn" title="An effect must settle">
+An effect that writes a new value to a signal it reads on every run is stopped after 100,000 repeats, with the error `An effect keeps changing what it reads`. Write only toward a value that stops changing.
 </Callout>
 
 What the function returns is ignored. Register teardown with [`onCleanup`](#oncleanup).
@@ -222,6 +222,33 @@ effect(() => console.log(name()));
 </Callout>
 
 <Playground example="signals-effect.test" />
+
+## postEffect
+
+An `effect` that runs after the DOM is updated. It works the same way, but on every flush all effects run before any `postEffect`. A `postEffect` can then measure or focus what they changed, whichever was created first.
+
+```ts
+import { signal, effect, postEffect } from "elements-kit/signals";
+
+const open = signal(false);
+const panel = document.querySelector<HTMLElement>("#panel")!;
+
+postEffect(() => {
+  if (open()) panel.focus(); // the panel is already shown
+});
+
+effect(() => {
+  panel.hidden = !open();
+});
+
+open(true);
+```
+
+JSX bindings are effects. Write to the DOM in `effect`; measure and focus in `postEffect`.
+
+Prefer not to write signals in a `postEffect`. The ones waiting run together, so the next one reads the new value while the DOM still shows the old one, and does not run again. Use a `computed` or an `effect` for the write, or measure in [`onFlush`](#onflush), which runs after everything has settled.
+
+The first run differs too. An `effect` runs as soon as it is created. A `postEffect` waits for the flush, so inside a component it sees the element filled and, if you mount it in the same tick, in the document. Call `flush()` when the next line needs its result.
 
 ## effectScope
 
@@ -306,7 +333,7 @@ const derived = computed(() => {
 });
 ```
 
-This ensures that any resources created inside the computed are always cleaned up at the right time.
+A computed that is only read outside effects has no subscriber to lose. Its cleanup runs when it re-evaluates or when its owner is disposed.
 
 <Playground example="signals-on-cleanup.test" />
 
@@ -356,7 +383,35 @@ flush();
 panel.getBoundingClientRect(); // measured while open
 ```
 
-`flush` does nothing inside a `batch` or an effect, and while effects are halted after an error.
+`flush` does nothing while a `batch`, an effect, a computed, a cleanup or another flush is running. The effects then run on the microtask.
+
+---
+
+## onFlush
+
+Runs a function once, after the pending effects. Use it for a single step that follows a write, also from inside an effect, a computed or a cleanup, where `flush()` does nothing.
+
+```ts
+import { signal, onFlush, effect } from "elements-kit/signals";
+
+const items = signal<string[]>([]);
+const list = document.querySelector("ul")!;
+
+effect(() => {
+  list.replaceChildren(...items().map((text) => {
+    const row = document.createElement("li");
+    row.textContent = text;
+    return row;
+  }));
+});
+
+function add(text: string) {
+  items([...items(), text]);
+  onFlush(() => list.lastElementChild?.scrollIntoView()); // the new row exists
+}
+```
+
+It runs on a microtask even when nothing is pending, and also after an effect threw. It doesn't belong to a scope: once asked for, it runs.
 
 ---
 
@@ -431,29 +486,32 @@ trigger(user);
 
 ## Errors
 
-An effect that throws on its first run throws from `effect()`. On a later run the write does not throw: the error comes out of the pass that ran the effect — from `flush()` if you called it, otherwise as an uncaught error.
+An `effect` that throws on its first run throws from `effect()`. On a later run, and on every run of a `postEffect`, the error comes out of the pass that ran it — from `flush()` if you called it, otherwise as an uncaught error. A write never throws.
 
-An error nothing catches **halts** effects: the ones still waiting are dropped and none run until you call `resetHalt()`. Signals and computeds keep working, and writes made meanwhile are kept.
+An error nothing catches ends that pass. The effects still waiting are skipped, and each runs again on its next change. A `postEffect` still waiting for its first run gets it in the next pass. Writes are kept.
 
 ```ts
-import { signal, effect, flush, resetHalt } from "elements-kit/signals";
+import { signal, effect, flush } from "elements-kit/signals";
 
 const step = signal(0);
 
 effect(() => {
   if (step() === 1) throw new Error("bad step");
 });
+effect(() => console.log("step", step()));
 
 step(1);
 try {
   flush();
 } catch (error) {
-  // report it, then let effects run again
-  resetHalt();
+  // report it; the second effect skipped this pass
 }
+
+step(2);
+flush(); // both run again
 ```
 
-`errorBoundary(fn, fallback)` keeps an error local. It returns an accessor for what `fn` returns, or for what `fallback` returns while anything created in `fn` is failing. Nothing is thrown and nothing halts.
+`errorBoundary(fn, fallback)` keeps an error local. It returns an accessor for what `fn` returns, or for what `fallback` returns while anything created in `fn` is failing. Nothing is thrown and every other effect keeps running.
 
 ```ts
 import { signal, effect, errorBoundary } from "elements-kit/signals";
@@ -474,7 +532,7 @@ effect(() => console.log(view())); // ready
 step(1); // on the next microtask → failed: bad step
 ```
 
-`error()` is the latest error and `reset()` runs what failed again. A `computed` that throws rethrows the same error on each read until one of its dependencies changes.
+`error()` is the latest error and `reset()` runs what failed again. A `computed` that throws rethrows the same error on each read until one of its dependencies changes, or until it loses its last subscriber. An error thrown by a cleanup does not go to the boundary: it comes out of the flush.
 
 ---
 
@@ -482,7 +540,7 @@ step(1); // on the next microtask → failed: bad step
 
 Whatever is running — an effect, a scope, a computed — is the **owner** of the effects, scopes and computeds created during that run. Disposing or re-running the owner disposes them. A computed whose owner is gone keeps its last value and stops updating.
 
-`getOwner()` returns the current owner. `runWithOwner(owner, fn)` runs `fn` under another one, with tracking off. Pass `undefined` to create something that no one owns and that lives until you stop it:
+`getOwner()` returns the current owner. `runWithOwner(owner, fn)` runs `fn` under another one, with tracking off. If `owner` is already disposed, `fn` still runs, and what it created is disposed right after. Pass `undefined` to create something that no one owns and that lives until you stop it:
 
 ```ts
 import { effect, effectScope, runWithOwner } from "elements-kit/signals";

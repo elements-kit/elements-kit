@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { batch, computed, effect, flush, signal, untracked } from "./index";
+import { batch, computed, effect, flush, postEffect, signal, untracked } from "./index";
 
 // Random graphs with fixed seeds, checked against a from-scratch oracle:
 // - coherence: no reader sees a torn view;
 // - final values: settled computeds equal a from-scratch recompute;
+// - order: no post effect runs while an effect is owed a run;
 // - progress: nothing is owed after a step, and no effect runs extra.
 
 // mulberry32: small deterministic PRNG.
@@ -107,8 +108,18 @@ function runCase(seed: number, mode: Mode) {
   const eLastReads: Array<Array<[number, number]>> = new Array(E);
   const errors: string[] = [];
   const stops: Array<(() => void) | undefined> = [];
+  // From the seed, not `r`, so the graphs stay the same. The watch-all is a post effect.
+  const renders = (k: number) => k < E && (seed + k) % 2 === 0;
+  const checkOrder = (k: number) => {
+    if (renders(k)) return;
+    eLastReads.forEach((reads, i) => {
+      if (renders(i) && stops[i] && reads.some(([j, v]) => oracle(j) !== v))
+        errors.push(`${ctx}: e${k} ran before effect e${i}`);
+    });
+  };
   const makeEffect = (k: number, spec: Spec) =>
-    effect(() => {
+    (renders(k) ? effect : postEffect)(() => {
+      checkOrder(k);
       eRuns[k]++;
       const reads: Array<[number, number]> = [];
       evalSpec(spec, (j) => {
@@ -127,7 +138,8 @@ function runCase(seed: number, mode: Mode) {
   if (mode === "watched") {
     eRuns.push(0);
     stops.push(
-      effect(() => {
+      postEffect(() => {
+        checkOrder(allIdx);
         eRuns[allIdx]++;
         const reads: Array<[number, number]> = [];
         for (let i = S; i < S + C; i++) {
@@ -180,6 +192,7 @@ function runCase(seed: number, mode: Mode) {
     }
   };
 
+  flush(); // first runs of the post effects
   for (let step = 0; step < STEPS; step++) {
     const roll = r();
     if (roll < 0.08) {
@@ -367,8 +380,10 @@ function runWriteCase(
     signals[i](v);
   };
 
+  // From the seed, not `r`, so the graphs stay the same.
+  const isPost = (k: number) => (seed + k) % 2 === 1;
   const makeEffect = (k: number, es: EffSpec) =>
-    effect(() => {
+    (isPost(k) ? postEffect : effect)(() => {
       // No spurious runs: something upstream changed, or its last run wrote
       // (it re-runs once after its own writes, even if it re-read them).
       const prev = last[k];

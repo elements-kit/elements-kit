@@ -4,15 +4,18 @@ import {
   computed,
   effect,
   effectScope,
+  errorBoundary,
   flush,
-  resetHalt,
+  getOwner,
+  onCleanup,
+  postEffect,
+  runWithOwner,
   signal,
   untracked,
 } from "./index";
 
-// A leftover halt would block every later test.
+// Run what a test left queued, so it does not reach the next one.
 afterEach(() => {
-  resetHalt();
   try {
     flush();
   } catch {
@@ -21,7 +24,7 @@ afterEach(() => {
 });
 
 describe("errors on recompute", () => {
-  // A getter that throws surfaces from flush; after resetHalt the scheduler keeps running.
+  // A getter that throws surfaces from flush; the scheduler keeps running.
 
   type User = { id: number };
 
@@ -33,7 +36,7 @@ describe("errors on recompute", () => {
     });
   }
 
-  it("the error surfaces from flush; after resetHalt later writes still flush", () => {
+  it("the error surfaces from flush; later writes still flush", () => {
     const log: string[] = [];
     const users = signal<User[]>([{ id: 1 }]);
     const beat = signal(0);
@@ -57,7 +60,6 @@ describe("errors on recompute", () => {
 
     users([]);
     expect(() => flush()).toThrow("Cannot read properties of undefined");
-    resetHalt();
 
     beat(1);
     flush();
@@ -124,7 +126,6 @@ describe("effect error phases", () => {
     expect(() => flush()).toThrow("boom-compute");
     expect(errorSpy).not.toHaveBeenCalled();
     expect(log).toEqual([]);
-    resetHalt();
 
     beat(1);
     flush();
@@ -161,7 +162,7 @@ describe("effect error phases", () => {
     expect(ran).toEqual([0, 2]);
   });
 
-  it("a throw in the apply step surfaces from flush; after resetHalt other effects keep running", () => {
+  it("a throw in the apply step surfaces from flush; other effects keep running", () => {
     const log: string[] = [];
     const beat = signal(0);
     const armed = signal(false);
@@ -177,7 +178,6 @@ describe("effect error phases", () => {
     log.length = 0;
     armed(true);
     expect(() => flush()).toThrow("boom-effect");
-    resetHalt();
     beat(1);
     flush();
     expect(log).toEqual(["beat=1"]);
@@ -191,7 +191,7 @@ describe("effect error phases", () => {
 });
 
 describe("uncaught effect errors", () => {
-  // An uncaught effect error surfaces from flush; scheduling continues after resetHalt.
+  // An uncaught effect error surfaces from flush; scheduling continues.
 
   const applyEffect = <T>(compute: () => T, apply: (v: T) => void) =>
     effect(() => {
@@ -210,7 +210,6 @@ describe("uncaught effect errors", () => {
     });
     a(1);
     expect(() => flush()).toThrow("boom");
-    resetHalt();
     a(2);
     flush();
     expect(seen).toEqual([0, 2]);
@@ -230,7 +229,6 @@ describe("uncaught effect errors", () => {
     seenC.length = 0;
     a(1);
     expect(() => flush()).toThrow("tracked boom");
-    resetHalt();
     c(3);
     flush();
     expect(seenC).toEqual([3]);
@@ -353,7 +351,7 @@ describe("falsy thrown values", () => {
 
 describe("error handling", () => {
 
-  it("effect() that writes then throws during creation halts the engine; later writes flush after resetHalt", () => {
+  it("effect() that writes then throws during creation throws to its creator; other effects see the write", () => {
     const s = signal(0);
     const seen: number[] = [];
     effect(() => {
@@ -365,13 +363,11 @@ describe("error handling", () => {
         throw new Error("boom");
       }),
     ).toThrow("boom");
-    // The first-run throw halts the engine: the queued re-run is dropped by resetHalt.
-    resetHalt();
     flush();
-    expect(seen).toEqual([0]);
+    expect(seen).toEqual([0, 1]);
     s(2);
     flush();
-    expect(seen).toEqual([0, 2]);
+    expect(seen).toEqual([0, 1, 2]);
   });
 
   it("a getter that writes its dep and throws keeps its own error", () => {
@@ -382,5 +378,441 @@ describe("error handling", () => {
       throw new Error("original");
     });
     expect(() => c()).toThrow("original");
+  });
+});
+
+const tick = () => new Promise<void>((done) => setTimeout(done));
+
+describe("after an uncaught error", () => {
+  it("the first error is thrown, the waiting effects skip that flush, and run on their next change", () => {
+    const n = signal(0);
+    const log: string[] = [];
+    effect(() => {
+      if (n() === 1) throw new Error("A");
+      log.push(`a${n()}`);
+    });
+    effect(() => {
+      if (n() === 1) throw new Error("B");
+    });
+    const tens = computed(() => n() * 10);
+    effect(() => void log.push(`c${tens()}`));
+    postEffect(() => void log.push(`p${n()}`));
+    flush();
+    log.length = 0;
+
+    n(1);
+    expect(flush).toThrow("A");
+    flush();
+    expect(log).toEqual([]);
+
+    n(2);
+    flush();
+    expect(log).toEqual(["a2", "c20", "p2"]);
+  });
+
+  it("effects in separate scopes run on their next change", () => {
+    const n = signal(0);
+    const log: string[] = [];
+    effectScope(() => void postEffect(() => {
+      if (n() === 1) throw new Error("A");
+    }));
+    effectScope(() => void postEffect(() => {
+      if (n() === 1) throw new Error("B");
+    }));
+    effectScope(() => void postEffect(() => void log.push(`c${n()}`)));
+    flush();
+    log.length = 0;
+
+    n(1);
+    expect(flush).toThrow("A");
+    n(2);
+    flush();
+    expect(log).toEqual(["c2"]);
+  });
+
+  it("an effect that throws at creation leaves other effects alone", () => {
+    const n = signal(0);
+    const seen: number[] = [];
+    effect(() => void seen.push(n()));
+    n(1);
+    expect(() =>
+      effect(() => {
+        throw new Error("x");
+      })
+    ).toThrow("x");
+    flush();
+    expect(seen).toEqual([0, 1]);
+  });
+
+  it("a flush() inside a computed subscribes it to nothing", () => {
+    const n = signal(0);
+    const double = computed(() => n() * 2);
+    effect(() => {
+      if (n() === 1) throw new Error("bad");
+    });
+    effect(() => void double());
+    let runs = 0;
+    const flusher = computed(() => {
+      runs++;
+      try {
+        flush();
+      } catch {
+        // only the subscriptions matter here
+      }
+      return 0;
+    });
+    n(1);
+    flusher();
+    n(2);
+    flusher();
+    expect(runs).toBe(1);
+  });
+
+  it("a cleanup error from the same flush is reported next, once", async () => {
+    await tick();
+    const tasks: (() => void)[] = [];
+    const spy = vi.spyOn(globalThis, "queueMicrotask").mockImplementation(
+      (task) => void tasks.push(task),
+    );
+    try {
+      const n = signal(0);
+      const stop = effectScope(() => {
+        effect(() => {
+          n();
+          onCleanup(() => {
+            throw new Error("cleanup");
+          });
+        });
+        effect(() => {
+          if (n() === 1) throw new Error("effect");
+        });
+      });
+      n(1);
+      expect(tasks.shift()!).toThrow("effect");
+      expect(tasks.shift()!).toThrow("cleanup");
+      while (tasks.length) tasks.shift()!();
+      expect(stop).toThrow("cleanup");
+      while (tasks.length) tasks.shift()!();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe("effects that never settle", () => {
+  const message = "An effect keeps changing what it reads";
+
+  it("an effect writing what it reads is stopped; it works again after", () => {
+    const n = signal(0);
+    const on = signal(false);
+    effect(() => {
+      if (on()) n(n() + 1);
+    });
+    on(true);
+    expect(flush).toThrow(message);
+    on(false);
+    flush();
+
+    const before = n();
+    on(true);
+    expect(flush).toThrow(message);
+    expect(n()).toBeGreaterThan(before);
+    on(false);
+    flush();
+  });
+
+  it("two effects feeding each other through a computed are stopped", () => {
+    const go = signal(false);
+    const a = signal(0);
+    const b = signal(0);
+    const next = computed(() => a() + 1);
+    const seen: number[] = [];
+    effect(() => {
+      if (go()) b(next());
+    });
+    effect(() => {
+      if (go()) a(b());
+    });
+    effect(() => void seen.push(a()));
+    go(true);
+    expect(flush).toThrow(message);
+    go(false);
+    flush();
+    a(-1);
+    flush();
+    expect(seen.at(-1)).toBe(-1);
+  });
+
+  it("many post effects that each write once are fine", () => {
+    const s = signal(0);
+    let seen = 0;
+    const stop = effectScope(() => {
+      for (let i = 0; i < 5000; i++) {
+        const w = signal(0);
+        effect(() => void w());
+        postEffect(() => {
+          w(s());
+          seen++;
+        });
+      }
+    });
+    flush();
+    seen = 0;
+    s(1);
+    flush();
+    expect(seen).toBe(5000);
+    stop();
+  });
+
+  it("5000 post effects that write one shared signal are fine", () => {
+    const s = signal(0);
+    const total = signal(0);
+    let shown = 0;
+    const stop = effectScope(() => {
+      effect(() => void (shown = total()));
+      for (let i = 0; i < 5000; i++) {
+        postEffect(() => void (s(), total(untracked(total) + 1)));
+      }
+    });
+    flush();
+    s(1);
+    flush();
+    expect(shown).toBe(10_000);
+    stop();
+  });
+});
+
+describe("nothing outlives a failed setup or a disposed owner", () => {
+  it("a scope whose setup throws disposes what it created", () => {
+    const s = signal(0);
+    let runs = 0;
+    let cleaned = 0;
+    expect(() =>
+      effectScope(() => {
+        effect(() => void (s(), runs++));
+        onCleanup(() => cleaned++);
+        throw new Error("setup");
+      }),
+    ).toThrow("setup");
+    expect(cleaned).toBe(1);
+    s(1);
+    flush();
+    expect(runs).toBe(1);
+  });
+
+  it("what is created under a disposed owner is disposed right after", () => {
+    const s = signal(0);
+    let owner: ReturnType<typeof getOwner>;
+    effectScope(() => void (owner = getOwner()))();
+    let runs = 0;
+    let late = 0;
+    let cleaned = 0;
+    runWithOwner(owner, () => {
+      effect(() => void (s(), runs++));
+      postEffect(() => void late++);
+      onCleanup(() => cleaned++);
+    });
+    s(1);
+    flush();
+    expect([runs, late, cleaned]).toEqual([1, 0, 1]);
+  });
+
+  it("every cleanup error is reported", async () => {
+    const reported: unknown[] = [];
+    const queue = vi
+      .spyOn(globalThis, "queueMicrotask")
+      .mockImplementation((fn) => {
+        void Promise.resolve()
+          .then(fn)
+          .catch((e) => reported.push(e.message));
+      });
+    try {
+      const stop = effectScope(() => {
+        onCleanup(() => {
+          throw new Error("second");
+        });
+        onCleanup(() => {
+          throw new Error("first");
+        });
+      });
+      expect(stop).toThrow("first");
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(reported).toEqual(["second"]);
+    } finally {
+      queue.mockRestore();
+    }
+  });
+});
+
+describe("no lost updates or endless flushes", () => {
+  it("a boundary's reset survives another effect's error", () => {
+    const boom = signal(false);
+    let broken = true;
+    let retry!: () => void;
+    let shown = "";
+    effect(() => {
+      if (boom()) throw new Error("other");
+    });
+    const view = errorBoundary(
+      () => {
+        effect(() => {
+          signal(0)();
+          if (broken) throw new Error("mine");
+        });
+        return "content";
+      },
+      (_error, reset) => {
+        retry = reset;
+        return "fallback";
+      },
+    );
+    effect(() => void (shown = view()));
+    flush();
+    expect(shown).toBe("fallback");
+    broken = false;
+    boom(true);
+    retry();
+    expect(flush).toThrow("other");
+    flush();
+    expect(shown).toBe("content");
+  });
+
+  for (const reads of [true, false]) {
+    it(`a fallback that always resets is stopped (effect ${reads ? "reads" : "has no source"})`, () => {
+      const s = signal(0);
+      let runs = 0;
+      const view = errorBoundary(
+        () => {
+          for (let i = 0; i < 2; i++) {
+            effect(() => {
+              if (reads) s();
+              throw new Error(`run ${runs++}`);
+            });
+          }
+          return "content";
+        },
+        (error, reset) => {
+          error();
+          reset();
+          return "fallback";
+        },
+      );
+      effect(() => void view());
+      expect(flush).toThrow("keeps changing");
+      const after = runs;
+      flush();
+      expect(runs).toBe(after);
+    });
+  }
+
+  it("an owner re-run through its child counts toward the limit", () => {
+    const s = signal(0);
+    let on = true;
+    let runs = 0;
+    const stop = effectScope(() => {
+      postEffect(() => {
+        s();
+        effect(() => {
+          if (++runs > 300_000) on = false;
+          if (on) s(s() + 1);
+        });
+      });
+    });
+    expect(flush).toThrow("keeps changing");
+    expect(runs).toBeLessThan(300_000);
+    stop();
+  });
+
+  it("a computed owner counts too", () => {
+    const s = signal(0);
+    let on = true;
+    let runs = 0;
+    const stop = effectScope(() => {
+      computed(() => {
+        effect(() => {
+          if (++runs > 300_000) on = false;
+          if (on) s(s() + 1);
+        });
+        return s();
+      })();
+    });
+    expect(flush).toThrow("keeps changing");
+    expect(runs).toBeLessThan(300_000);
+    stop();
+  });
+
+  it("a computed's cleanup can write what the effect read before it", () => {
+    const s = signal(0);
+    const busy = signal(0);
+    let n = 0;
+    const same = computed(() => {
+      s();
+      onCleanup(() => busy(++n));
+      return "same";
+    });
+    const seen: number[] = [];
+    effect(() => {
+      seen.push(busy());
+      same();
+    });
+    s(1);
+    flush();
+    expect(seen).toEqual([0, 1]);
+  });
+
+  for (const where of ["getter", "cleanup"]) {
+    it(`flush() in a computed's ${where} loses nothing`, () => {
+      const s = signal(0);
+      const c = computed(() => {
+        const v = s();
+        if (where === "getter") flush();
+        else onCleanup(flush);
+        return v;
+      });
+      const seen: number[] = [];
+      effect(() => void seen.push(c()));
+      s(1);
+      c();
+      flush();
+      expect(seen).toEqual([0, 1]);
+    });
+  }
+
+  it("flush() in a cleanup does not run an effect that is being stopped", () => {
+    const s = signal(0);
+    const inside: number[] = [];
+    const outside: number[] = [];
+    effect(() => void outside.push(s()));
+    const stop = effectScope(() => {
+      effect(() => void inside.push(s()));
+      effect(() =>
+        onCleanup(() => {
+          s(1);
+          flush();
+        }),
+      );
+    });
+    stop();
+    expect([inside, outside]).toEqual([[0], [0]]);
+    flush();
+    expect([inside, outside]).toEqual([[0], [0, 1]]);
+  });
+
+  it("a computed can stop the effect that reads it through another computed", () => {
+    const s = signal(0);
+    let stop!: () => void;
+    let runs = 0;
+    let other = 0;
+    const inner = computed(() => {
+      if (s() === 1) stop();
+      return s();
+    });
+    const outer = computed(() => inner() * 2);
+    stop = effect(() => void (outer(), runs++));
+    effect(() => void (other = s()));
+    s(1);
+    flush();
+    expect([runs, other]).toEqual([1, 1]);
   });
 });

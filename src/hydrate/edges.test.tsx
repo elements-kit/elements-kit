@@ -4,7 +4,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToString } from "../server";
 import { hydrate } from "./index";
-import { effect, errorBoundary, flush, resetHalt, signal } from "../signals";
+import { effect, errorBoundary, flush, signal } from "../signals";
 import { For } from "../for";
 import { Fragment } from "../jsx-runtime/fragment";
 
@@ -115,13 +115,9 @@ describe("hydrate edges — For", () => {
     hydrate(container, app);
     expect(container.textContent).toBe("1");
 
-    try {
-      bad(true);
-      flush();
-      expect(container.textContent).toBe("row");
-    } finally {
-      resetHalt();
-    }
+    bad(true);
+    flush();
+    expect(container.textContent).toBe("row");
   });
 
   it("claims an empty list and grows it afterwards", async () => {

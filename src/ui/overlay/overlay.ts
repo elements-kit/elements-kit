@@ -4,6 +4,7 @@ import {
   flush,
   getOwner,
   onCleanup,
+  onFlush,
   reactive,
   signal,
   untracked,
@@ -135,9 +136,8 @@ export class OverlayBox extends TransformableBox implements IDirection {
   readonly #open: ReturnType<typeof signal<boolean>>;
   // Neutral: the channels place the top-left corner, so no shift.
   #origin: Origin = {};
-  // The last value written to `open`, and whether applying it is pending.
-  #wanted = false;
-  #pending = false;
+  // The last value written to `open`, until it is applied.
+  #wanted: boolean | undefined;
   #disposed = false;
 
   constructor(element: HTMLElement) {
@@ -186,9 +186,10 @@ export class OverlayBox extends TransformableBox implements IDirection {
       // browsers that fire no toggle events on dialogs.
       const toggle = (open: boolean) => {
         this.#open(open);
-        // Place it now. An effect showing it can't flush: placed after, it jumps.
+        // Place it now. Shown from an effect it can't flush, so it's placed
+        // after and must not glide there.
         if (!getOwner()) flush();
-        else if (open) queueMicrotask(() => this.#land());
+        else if (open) onFlush(() => this.#land());
       };
       // Not `on`: it hides the owner `toggle` asks for.
       const onToggle = (event: Event) =>
@@ -225,20 +226,19 @@ export class OverlayBox extends TransformableBox implements IDirection {
     return this.#open();
   }
   set open(value: boolean) {
+    if (this.#wanted === undefined) onFlush(() => this.#apply());
     this.#wanted = value;
     this.#open(value);
-    if (this.#pending) return;
-    this.#pending = true;
-    queueMicrotask(() => this.#apply());
   }
 
   /** Show or hide the element to match the last write of `open`. */
   #apply(): void {
-    this.#pending = false;
+    const written = this.#wanted!;
+    this.#wanted = undefined;
     if (this.#disposed) return;
     const el = this.element;
-    // Written again: a late report of an earlier change may have replaced it.
-    this.#open(this.#wanted);
+    // Again: a late report of an earlier change may have replaced it.
+    this.#open(written);
     // Place and style it first, so it shows where it belongs.
     flush();
     const wanted = untracked(this.#open);
@@ -291,7 +291,8 @@ export class OverlayBox extends TransformableBox implements IDirection {
   /** End a glide in progress; the enter fade and scale go on. */
   #land(): void {
     for (const animation of this.element.getAnimations?.() ?? [])
-      if ((animation as CSSTransition).transitionProperty === "translate") animation.finish();
+      if ((animation as CSSTransition).transitionProperty === "translate")
+        animation.finish();
   }
 
   get w(): number {

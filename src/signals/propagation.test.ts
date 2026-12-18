@@ -6,15 +6,13 @@ import {
   effectScope,
   flush,
   onCleanup,
-  resetHalt,
   signal,
   trigger,
   untracked,
 } from "./index";
 
-// A leftover halt would block every later test.
+// Run what a test left queued, so it does not reach the next one.
 afterEach(() => {
-  resetHalt();
   try {
     flush();
   } catch {
@@ -45,7 +43,6 @@ describe("flush and batch", () => {
     seenC.length = 0;
     batch(() => a(1));
     expect(() => flush()).toThrow("boom");
-    resetHalt();
     // Other effects still react.
     c(3);
     flush();

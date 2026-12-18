@@ -212,9 +212,10 @@ export function createReactiveSystem({
 				link = stack!.value;
 				stack = stack!.prev;
 				if (dirty) {
-					const subs = sub.subs!;
+					// None when updating what it reads stopped its readers.
+					const subs = sub.subs;
 					if (update(sub)) {
-						if (subs.nextSub !== undefined) {
+						if (subs !== undefined && subs.nextSub !== undefined) {
 							shallowPropagate(subs);
 						}
 						sub = link.sub;

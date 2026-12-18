@@ -1,4 +1,4 @@
-import { signal, effect, flush } from "elements-kit/signals";
+import { signal, effect, flush, postEffect } from "elements-kit/signals";
 
 test("runs immediately on creation", () => {
   const a = signal(1);
@@ -35,4 +35,18 @@ test("stop() disposes — no more runs", () => {
   a(2);
   flush();
   expect(runs).toBe(1);
+});
+
+test("effect runs before every postEffect", () => {
+  const a = signal(0);
+  const seen: string[] = [];
+  const stops = [
+    postEffect(() => void (a(), seen.push("post"))),
+    effect(() => void (a(), seen.push("effect"))),
+  ];
+  seen.length = 0;
+  a(1);
+  flush();
+  expect(seen).toEqual(["effect", "post"]);
+  stops.forEach((stop) => stop());
 });

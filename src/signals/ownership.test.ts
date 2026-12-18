@@ -6,16 +6,14 @@ import {
   effectScope,
   flush,
   onCleanup,
-  resetHalt,
   signal,
   untracked,
 } from "./index";
 import type { Signal } from "./index";
 import { scope } from "./scope";
 
-// A leftover halt would block every later test.
+// Run what a test left queued, so it does not reach the next one.
 afterEach(() => {
-  resetHalt();
   try {
     flush();
   } catch {
@@ -342,7 +340,6 @@ describe("re-entrant dispose from cleanup", () => {
       version(1);
       expect(() => flush()).toThrow("cleanup boom");
       expect(runs).toBe(1);
-      resetHalt();
 
       version(2);
       flush();

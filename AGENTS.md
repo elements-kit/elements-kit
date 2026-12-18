@@ -10,7 +10,7 @@
 | Path | Role |
 |------|------|
 | [src/index.ts](src/index.ts) | Root barrel — `For`, re-exports |
-| [src/signals/](src/signals/) | `signal`, `computed`, `effect`, `effectScope`, `batch`, `flush`, `untracked`, `trigger`, `onCleanup`, `errorBoundary`, `resetHalt`, `getOwner`, `runWithOwner`, `@reactive`. `system.ts` + `lib.ts` are the engine; kit code goes in `index.ts` / `mode.ts` |
+| [src/signals/](src/signals/) | `signal`, `computed`, `effect`, `postEffect`, `effectScope`, `batch`, `flush`, `onFlush`, `untracked`, `trigger`, `onCleanup`, `errorBoundary`, `getOwner`, `runWithOwner`, `@reactive`. `system.ts` + `lib.ts` are the engine; kit code goes in `index.ts` / `mode.ts` |
 | [src/jsx-runtime/](src/jsx-runtime/) | JSX factory, `createElement`, `For`, slots, fragments |
 | [src/attributes.ts](src/attributes.ts) | `@attributes` decorator |
 | [src/slot.ts](src/slot.ts) | `Slot` class |

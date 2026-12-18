@@ -22,7 +22,6 @@ import {
   effect,
   effectScope,
   flush,
-  resetHalt,
   onCleanup,
   batch,
   untracked,
@@ -35,9 +34,8 @@ import {
 } from "./index";
 import { getActiveSub, getBatchDepth } from "./lib";
 
-// A test that halts the engine must not poison the next one.
+// Run what a test left queued, so it does not reach the next one.
 afterEach(() => {
-  resetHalt();
   try {
     flush();
   } catch {
@@ -1131,7 +1129,7 @@ describe("onCleanup in computed", () => {
 // ---------------------------------------------------------------------------
 
 describe("enterprise: error propagation", () => {
-  it("when an effect throws on a re-run, the engine halts; resetHalt drops queued effects, which run on their next change", () => {
+  it("when an effect throws on a re-run, the flush ends; the effects waiting run on their next change", () => {
     const s = signal(0);
     const ran = vi.fn();
     let shouldThrow = false;
@@ -1150,13 +1148,15 @@ describe("enterprise: error propagation", () => {
 
     ran.mockClear();
     shouldThrow = true;
-    // The write succeeds; the error comes from flush and the sibling does not run (halted)
+    // The write succeeds; the error comes from flush and the sibling does not run
     s(1);
     expect(() => flush()).toThrow("boom");
     expect(ran).toHaveBeenCalledTimes(0);
 
-    // After resetHalt the sibling runs on its next change
-    resetHalt();
+    flush();
+    expect(ran).toHaveBeenCalledTimes(0);
+
+    // The sibling runs on its next change
     s(2);
     flush();
     expect(ran).toHaveBeenCalledTimes(1);
@@ -1171,7 +1171,6 @@ describe("enterprise: error propagation", () => {
     s(1);
     expect(() => flush()).toThrow();
     expect(getBatchDepth()).toBe(0);
-    resetHalt();
   });
 
   it("cleanup that throws does not stop the flush; its error is thrown at the end", () => {
@@ -1195,7 +1194,7 @@ describe("enterprise: error propagation", () => {
     expect(() => flush()).toThrow("cleanup boom");
     expect(siblingRan).toHaveBeenCalledTimes(1);
 
-    // The engine is not halted: the next write runs the sibling again
+    // The next write runs the sibling again
     s(2);
     expect(() => flush()).toThrow("cleanup boom");
     expect(siblingRan).toHaveBeenCalledTimes(2);

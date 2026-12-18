@@ -9,14 +9,12 @@ import {
   getOwner,
   isComputed,
   onCleanup,
-  resetHalt,
   runWithOwner,
   signal,
   type OwnerNode,
 } from "./index";
 
 afterEach(() => {
-  resetHalt();
   flush();
 });
 
@@ -104,8 +102,8 @@ describe("errorBoundary", () => {
   });
 });
 
-describe("halt", () => {
-  it("one resetHalt() is enough when a computed fails while catching up", () => {
+describe("uncaught errors", () => {
+  it("a computed that fails while the queues are dropped does not stop effects", () => {
     const a = signal(0);
     const bad = signal(false);
     const other = signal(0);
@@ -138,7 +136,6 @@ describe("halt", () => {
     a(1);
     expect(flush).toThrow("first");
     bad(false);
-    resetHalt();
     other(1);
     flush();
     expect(runs).toBe(2);

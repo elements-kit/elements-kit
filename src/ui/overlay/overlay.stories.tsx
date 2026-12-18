@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/html-vite";
-import { batch, computed, effect, signal } from "elements-kit/signals";
+import { batch, computed, effect, postEffect, signal } from "elements-kit/signals";
 import "@/utilities/dom-lifecycle.ts";
 import "../card/card.css";
 import "../button/button.css";
@@ -96,7 +96,7 @@ export const NavPopover: StoryObj = {
         else if (!open() && showing) panel.hidePopover();
       });
 
-      effect(() => {
+      postEffect(() => {
         if (!open()) return;
         // `overlay.w` is 0 on the run that opens the panel — a closed popover
         // is `display: none` and the ResizeObserver has not delivered yet.

@@ -3,7 +3,6 @@ export {
   onCleanup,
   untracked,
   flush,
-  resetHalt,
   getOwner,
   runWithOwner,
 } from "./lib";
@@ -16,6 +15,8 @@ import {
   errorBoundary as createBoundary,
   startBatch,
   endBatch,
+  onFlush as afterFlush,
+  POST,
 } from "./lib";
 import { effectsInert } from "./mode";
 import "../polyfill";
@@ -50,7 +51,7 @@ export function isComputed(fn: unknown): boolean {
   return branded(fn, COMPUTED);
 }
 
-/** `true` if `fn` is a stop function returned by {@link effect}. */
+/** `true` if `fn` is a stop function returned by {@link effect} or {@link postEffect}. */
 export function isEffect(fn: unknown): boolean {
   return branded(fn, EFFECT);
 }
@@ -80,16 +81,33 @@ const inertStop = (): void => {};
 
 /**
  * Runs `fn` now and again when a source it read changes; returns a stop function.
+ * Later runs come before every {@link postEffect}: write to the DOM here.
  * During a server render it does not run and returns a no-op stop.
  */
 export function effect(fn: () => void): () => void {
   if (effectsInert()) return inertStop;
-  // What `fn` returns is ignored: cleanup is registered with onCleanup.
-  const stop = runEffect(() => {
-    fn();
-  });
+  const stop = runEffect(fn);
   Object.defineProperty(stop, EFFECT, brand);
   return stop;
+}
+
+/**
+ * Like {@link effect}, but every run, the first one too, waits for the flush and
+ * comes after every `effect`: for reading an up-to-date DOM.
+ */
+export function postEffect(fn: () => void): () => void {
+  if (effectsInert()) return inertStop;
+  const stop = runEffect(fn, POST);
+  Object.defineProperty(stop, EFFECT, brand);
+  return stop;
+}
+
+/**
+ * Runs `fn` once, after the pending effects. Use it for one step after a write,
+ * also inside an effect, a computed or a cleanup, where `flush()` does nothing. Inert during a server render.
+ */
+export function onFlush(fn: () => void): void {
+  if (!effectsInert()) afterFlush(fn);
 }
 
 /** Owns the effects created in `fn`; the returned function stops them all. */
