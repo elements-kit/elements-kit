@@ -291,9 +291,9 @@ function moveEntry(parent: Node, entry: Entry, before: Node): void {
 
 // The row's markers and what's between them. A walk, not a Range: Range work
 // grows with the number of rows.
-function entryNodes(entry: Entry): Node[] {
-  const nodes: Node[] = [];
-  let node: Node | null = entry.start;
+function entryNodes(entry: Entry): ChildNode[] {
+  const nodes: ChildNode[] = [];
+  let node: ChildNode | null = entry.start;
   while (node) {
     nodes.push(node);
     if (node === entry.end) break;
