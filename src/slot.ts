@@ -35,14 +35,9 @@ export class Slot {
    * and is responsible for their disposal.
    */
   get(...nodes: (string | Node)[]): DocumentFragment {
+    const extracted = this.current();
+    if (extracted) return extracted;
     const fragment = document.createDocumentFragment();
-    if (this.isMounted()) {
-      const range = document.createRange();
-      range.setStartAfter(this.#start!);
-      range.setEndBefore(this.#end!);
-      fragment.appendChild(range.extractContents());
-      return fragment;
-    }
     const start = (this.#start ??= document.createComment("{"));
     const end = (this.#end ??= document.createComment("}"));
     fragment.appendChild(start);
@@ -103,10 +98,11 @@ export class Slot {
    */
   current(): DocumentFragment | null {
     if (!this.isMounted()) return null;
-    const range = document.createRange();
-    range.setStartAfter(this.#start!);
-    range.setEndBefore(this.#end!);
-    return range.extractContents();
+    const fragment = document.createDocumentFragment();
+    let next: ChildNode | null;
+    while ((next = this.#start!.nextSibling) && next !== this.#end)
+      fragment.appendChild(next);
+    return fragment;
   }
 
   /** Returns the parent node if the slot is mounted, otherwise `null`. */

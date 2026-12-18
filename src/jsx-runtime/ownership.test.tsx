@@ -11,6 +11,7 @@ import {
   type Signal,
 } from "../signals";
 import { For } from "../for";
+import { on } from "../utilities/event-listener";
 import { createElement, disposeElement } from "./element";
 
 // An element's life follows the scope that created it, not its DOM position.
@@ -275,6 +276,51 @@ describe("ownership — callbacks the DOM runs synchronously have no owner", () 
     label("b");
     flush();
     expect(el.textContent).toBe("bbb");
+    disposeElement(el);
+    el.remove();
+  });
+
+  it("what a handler builds when fired directly inside an effect survives its re-run", () => {
+    const run = signal(0);
+    const text = signal("a");
+    const target = new EventTarget();
+    const log = document.createElement("div");
+    const off = on(target, "ping", () => log.append(<b>{() => text()}</b>));
+    const stop = effect(() => {
+      if (run() === 0) target.dispatchEvent(new Event("ping"));
+    });
+    flush();
+    run(1);
+    flush();
+    text("b");
+    flush();
+    expect(log.textContent).toBe("b");
+    stop();
+    off();
+  });
+
+  it("content a moved For row rebuilds on connect survives later reconciles", () => {
+    const label = signal("a");
+    class XMove extends HTMLElement {
+      connectedCallback() {
+        this.replaceChildren(<span>{() => label()}</span>);
+      }
+    }
+    customElements.define("x-own-move", XMove);
+    const items = signal([1, 2, 3]);
+    const el = (
+      <ul>
+        <For each={items} by={(n: number) => n}>{() => createElement("x-own-move" as "div") as Element}</For>
+      </ul>
+    ) as HTMLElement;
+    document.body.appendChild(el);
+    items([3, 2, 1]);
+    flush();
+    items([3, 2, 1, 4]);
+    flush();
+    label("b");
+    flush();
+    expect(el.textContent).toBe("bbbb");
     disposeElement(el);
     el.remove();
   });

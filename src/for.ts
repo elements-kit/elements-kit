@@ -278,19 +278,28 @@ function cleanEntry(entry: Entry): void {
 // reconciliation when a key is no longer present in the new array.
 function removeEntry(entry: Entry): void {
   cleanEntry(entry);
-  const range = document.createRange();
-  range.setStartBefore(entry.start);
-  range.setEndAfter(entry.end);
-  range.deleteContents();
+  for (const node of entryNodes(entry)) node.remove();
 }
 
 function moveEntry(parent: Node, entry: Entry, before: Node): void {
-  const range = document.createRange();
-  range.setStartBefore(entry.start);
-  range.setEndAfter(entry.end);
-  runWithOwner(undefined, () =>
-    parent.insertBefore(range.extractContents(), before),
-  );
+  runWithOwner(undefined, () => {
+    const fragment = document.createDocumentFragment();
+    for (const node of entryNodes(entry)) fragment.appendChild(node);
+    parent.insertBefore(fragment, before);
+  });
+}
+
+// The row's markers and what's between them. A walk, not a Range: Range work
+// grows with the number of rows.
+function entryNodes(entry: Entry): Node[] {
+  const nodes: Node[] = [];
+  let node: Node | null = entry.start;
+  while (node) {
+    nodes.push(node);
+    if (node === entry.end) break;
+    node = node.nextSibling;
+  }
+  return nodes;
 }
 
 // Registry brand so duplicate runtime copies recognize each other's For.
