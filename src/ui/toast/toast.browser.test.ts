@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { effect, signal } from "@/signals/index.ts";
+import { effect, flush, signal } from "@/signals/index.ts";
 import { Align } from "../overlay/area.ts";
 import { ElementBox, MarginBox, VIEWPORT_BOX } from "../overlay/box.ts";
 import { Toaster, type ToasterOptions } from "./toast.ts";
@@ -250,11 +250,13 @@ describe("Toast", () => {
       return alert("Saved");
     });
     ticks(1);
+    flush();
     expect(runs).toBe(2);
 
     toast.dismiss();
     await frame();
     ticks(2);
+    flush();
     expect(runs).toBe(2);
   });
 
@@ -275,11 +277,13 @@ describe("Toast", () => {
     expect(box.element.isConnected).toBe(true);
     expect(box.element.matches(":popover-open")).toBe(true);
     label("Panel");
+    flush();
     expect(box.element.textContent).toBe("Panel");
 
     toast[Symbol.dispose]();
     expect(box.element.isConnected).toBe(false);
     label("gone");
+    flush();
     expect(box.element.textContent).toBe("Panel");
   });
 

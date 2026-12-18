@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { effect, effectScope } from "@/signals/index.ts";
+import { effect, effectScope, signal } from "@/signals/index.ts";
 import { ElementBox, OverlayBox, PositionArea, place } from "./index.ts";
 
 import "../styles/index.css";
@@ -64,6 +64,19 @@ describe("place: a closed overlay", () => {
 
     menu.showPopover();
     await frame();
+
+    expect(menu.getBoundingClientRect().top).toBeCloseTo(trigger.getBoundingClientRect().bottom, 0);
+  });
+
+  it("opens under its anchor when an effect shows it", async () => {
+    const { trigger, menu } = setup("popover", { glide: true });
+    const shown = signal(false);
+    const end = effect(() => {
+      if (shown()) menu.showPopover();
+    });
+    shown(true);
+    await frame();
+    end();
 
     expect(menu.getBoundingClientRect().top).toBeCloseTo(trigger.getBoundingClientRect().bottom, 0);
   });

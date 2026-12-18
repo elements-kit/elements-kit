@@ -1,6 +1,8 @@
 import {
   batch,
   effect,
+  flush,
+  getOwner,
   onCleanup,
   reactive,
   signal,
@@ -179,14 +181,20 @@ export class OverlayBox extends TransformableBox implements IDirection {
       // rather than gliding in from where it was. `beforetoggle` for popovers;
       // a dialog's `open` attribute (a microtask, still before render) for
       // browsers that fire no toggle events on dialogs.
+      const toggle = (open: boolean) => {
+        this.#open(open);
+        // Place it now. An effect showing it can't flush: placed after, it jumps.
+        if (!getOwner()) flush();
+        else if (open) queueMicrotask(() => this.#land());
+      };
       on(element, "beforetoggle", (event) =>
-        this.#open((event as ToggleEvent).newState === "open"),
+        toggle((event as ToggleEvent).newState === "open"),
       );
       if (element instanceof HTMLDialogElement)
         createMutationObserver(
           element,
           { attributes: true, attributeFilter: ["open"] },
-          () => this.#open(isOpen(element)),
+          () => toggle(isOpen(element)),
         );
     });
     let disposed = false;
@@ -238,6 +246,12 @@ export class OverlayBox extends TransformableBox implements IDirection {
     const sum = value.reduce<number>((a, b) => a + (b ?? 0), 0);
     style.setProperty(name, `${sum}px`);
     this.#written.set(name, style.getPropertyValue(name));
+  }
+
+  /** End a glide in progress; the enter fade and scale go on. */
+  #land(): void {
+    for (const animation of this.element.getAnimations?.() ?? [])
+      if ((animation as CSSTransition).transitionProperty === "translate") animation.finish();
   }
 
   get w(): number {

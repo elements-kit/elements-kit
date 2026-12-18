@@ -11,7 +11,7 @@
  * else. Needs the overlay's index.css + overlay.css.
  */
 
-import { computed, effect, flush, runWithOwner, signal, untracked } from "@/signals/index.ts";
+import { computed, effect, runWithOwner, signal, untracked } from "@/signals/index.ts";
 import type { Computed, Signal } from "@/signals/index.ts";
 import { scope } from "@/signals/scope";
 import { on } from "@/utilities/event-listener.ts";
@@ -274,9 +274,7 @@ export class Toaster implements Disposable {
     this.toasts([t, ...untracked(this.toasts)]);
     // Listed first: `beforetoggle` opens its box and the layout effect places
     // it before the next style pass, so it enters from its spot.
-    flush();
     el.showPopover();
-    flush();
     // Next to the toast: outside an open modal, the region is inert and silent.
     el.parentNode!.append(this.#live);
     this.#live.textContent = el.textContent ?? "";
