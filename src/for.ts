@@ -7,9 +7,9 @@ import {
   trigger,
   runWithOwner,
   untracked,
+  type OwnerNode,
 } from "@/signals";
 import { disposeElement } from "@/jsx-runtime/element";
-import type { OwnerNode } from "@/signals";
 import type { MaybeReactiveProps } from "./jsx-runtime/infer";
 
 type KeyFn<T> = (item: T, index: number) => string | number;
@@ -106,21 +106,7 @@ export class For<T = unknown> {
     const fragment = document.createDocumentFragment();
     fragment.appendChild(this.#start);
     fragment.appendChild(this.#end);
-    this.#owner = getOwner();
-
-    // Runs synchronously: initial render inserts into the fragment.
-    // Subsequent runs (signal changes) operate on the live DOM parent.
-    effect(() => this.#reconcile());
-    // When the parent scope tears down (e.g. component containing <For> is
-    // disposed), dispose child effectScopes for all live entries without
-    // touching the DOM — the parent's removal handles the DOM cleanup.
-    // removeEntry is only used during reconciliation where DOM removal is needed.
-    onCleanup(() => {
-      for (const entry of this.#cache.values()) cleanEntry(entry);
-      this.#cache.clear();
-      this.#order = [];
-    });
-
+    this.#follow();
     return fragment;
   }
 
@@ -140,9 +126,14 @@ export class For<T = unknown> {
     this.#end = end;
     for (const [key, entry] of entries) this.#cache.set(key, entry);
     this.#order = [...order];
-    this.#owner = getOwner();
+    this.#follow();
+  }
 
+  /** Reconcile now and on every change of `each`, until the owner is disposed. */
+  #follow(): void {
+    this.#owner = getOwner();
     effect(() => this.#reconcile());
+    // Leaves the DOM alone: whatever tears the list down removes it.
     onCleanup(() => {
       for (const entry of this.#cache.values()) cleanEntry(entry);
       this.#cache.clear();
@@ -236,15 +227,14 @@ export class For<T = unknown> {
     item: T,
     index: number,
   ): { entry: Entry; rendered: Node | null } {
-    let rendered: Node | null = null;
-    let dispose!: () => void;
+    let rendered = null as Node | null;
     // The list's owner, not the reconcile effect: the scope ends when the item
     // is removed, and its errors still reach a boundary around the list.
-    runWithOwner(this.#owner, () => {
-      dispose = effectScope(() => {
+    const dispose = runWithOwner(this.#owner, () =>
+      effectScope(() => {
         rendered = this.children(item, index) as Node | null;
-      });
-    });
+      }),
+    );
     return {
       entry: {
         start: document.createComment(`[${key}]`),
@@ -287,13 +277,7 @@ function cleanEntry(entry: Entry): void {
 // Dispose reactive children AND remove the entry's DOM range — used during
 // reconciliation when a key is no longer present in the new array.
 function removeEntry(entry: Entry): void {
-  let node: ChildNode | null = entry.start.nextSibling;
-  while (node && node !== entry.end) {
-    const next = node.nextSibling;
-    if (node instanceof Element) disposeElement(node);
-    node = next;
-  }
-  entry.dispose();
+  cleanEntry(entry);
   const range = document.createRange();
   range.setStartBefore(entry.start);
   range.setEndAfter(entry.end);

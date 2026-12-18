@@ -30,11 +30,12 @@ describe("createMediaDevices", () => {
   });
 
   it("removes devicechange listener on scope disposal", () => {
+    const addListener = vi.fn();
     const removeListener = vi.fn();
     vi.stubGlobal("navigator", {
       mediaDevices: {
         enumerateDevices: vi.fn().mockResolvedValue([]),
-        addEventListener: vi.fn(),
+        addEventListener: addListener,
         removeEventListener: removeListener,
       },
     });
@@ -44,9 +45,7 @@ describe("createMediaDevices", () => {
       d = createMediaDevices();
     });
     stop();
-    expect(removeListener).toHaveBeenCalledWith(
-      "devicechange",
-      expect.any(Function),
-    );
+    expect(addListener.mock.calls[0]![0]).toBe("devicechange");
+    expect(removeListener.mock.calls).toEqual(addListener.mock.calls);
   });
 });

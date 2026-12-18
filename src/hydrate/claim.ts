@@ -411,16 +411,13 @@ function claimFor(cur: Cursor, v: ForVNode, om?: OnMismatch): void {
       // Server markers carry the encoded key (see server forElement).
       if (encodeURIComponent(String(key)) !== keyStr) break; // drift — heals
 
-      let dispose!: () => void;
-      untracked(() => {
-        dispose = effectScope(() => {
-          const rendered = withClaimRenderer(() => inst.children(item, index));
-          const itemCursor: Cursor = {
-            node: startC.nextSibling,
-            parent: startC.parentNode!,
-          };
-          walkList(itemCursor, rendered, om);
-        });
+      const dispose = effectScope(() => {
+        const rendered = withClaimRenderer(() => inst.children(item, index));
+        const itemCursor: Cursor = {
+          node: startC.nextSibling,
+          parent: startC.parentNode!,
+        };
+        walkList(itemCursor, rendered, om);
       });
       entries.set(key, { start: startC, end: endC, dispose });
       order.push(key);

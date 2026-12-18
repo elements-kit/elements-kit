@@ -57,33 +57,16 @@ export function on(
         : handler?.handleEvent(e),
     );
   };
-  const add = (t: EventTarget) =>
-    options !== undefined
-      ? t.addEventListener(type, listener, options)
-      : t.addEventListener(type, listener);
-  const del = (t: EventTarget) =>
-    options !== undefined
-      ? t.removeEventListener(type, listener, options)
-      : t.removeEventListener(type, listener);
-
-  if (typeof target === "function") {
-    let currentRemove: () => void = () => {};
-    const stopEffect = effect(() => {
-      const el = target();
-      if (!el) return;
-      add(el);
-      const remove = () => del(el);
-      onCleanup(remove);
-      currentRemove = remove;
-    });
-    return () => {
-      stopEffect();
-      currentRemove();
-    };
-  } else {
-    const remove = () => del(target);
-    add(target);
+  const listen = (t: EventTarget) => {
+    t.addEventListener(type, listener, options);
+    const remove = () => t.removeEventListener(type, listener, options);
     onCleanup(remove);
     return remove;
-  }
+  };
+
+  if (typeof target !== "function") return listen(target);
+  return effect(() => {
+    const el = target();
+    if (el) listen(el);
+  });
 }
