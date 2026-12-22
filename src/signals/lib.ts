@@ -250,7 +250,7 @@ export function effect(fn: () => void, type: 0 | 1 = EFFECT): () => void {
 	let error: unknown;
 	try {
 		++runDepth;
-		fn();
+		addCleanup(e, fn());
 	} catch (err) {
 		failed = true;
 		error = err;
@@ -480,7 +480,7 @@ function run(e: EffectNode): void {
 	try {
 		++cycle;
 		++runDepth;
-		fn();
+		addCleanup(e, fn());
 	} catch (err) {
 		failed = true;
 		error = err;
@@ -1022,17 +1022,18 @@ function releaseLate(node: OwnerNode): void {
 	release(node);
 }
 
-function addCleanup(node: OwnerNode, fn: () => void): void {
+/** Anything but a function is ignored: an effect's returned value comes here as is. */
+function addCleanup(node: OwnerNode, fn: unknown): void {
 	if (typeof fn !== 'function') {
 		return;
 	}
 	const cleanup = node.cleanup;
 	if (cleanup === undefined) {
-		node.cleanup = fn;
+		node.cleanup = fn as () => void;
 	} else if (typeof cleanup === 'function') {
-		node.cleanup = [cleanup, fn];
+		node.cleanup = [cleanup, fn as () => void];
 	} else {
-		cleanup.push(fn);
+		cleanup.push(fn as () => void);
 	}
 }
 

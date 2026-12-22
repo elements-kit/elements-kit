@@ -205,7 +205,16 @@ Several writes before the microtask run the effect once, with the latest values.
 An effect that writes a new value to a signal it reads on every run is stopped after 100,000 repeats, with the error `An effect keeps changing what it reads`. Write only toward a value that stops changing.
 </Callout>
 
-What the function returns is ignored. Register teardown with [`onCleanup`](#oncleanup).
+Return a function to clean up. It runs before the next run and when the effect stops, like [`onCleanup`](#oncleanup).
+
+```ts
+effect(() => {
+  const id = setInterval(tick, delay());
+  return () => clearInterval(id);
+});
+```
+
+Any other returned value is ignored. An `async` function returns a promise, so register its cleanup with `onCleanup` before the first `await`.
 
 <Callout type="warn" title="Reading signals outside effects">
 Signals only trigger updates when read inside a reactive context (effect, computed, or reactive JSX). Reading outside gives you the current value but won't re-run:
@@ -341,7 +350,11 @@ A computed that is only read outside effects has no subscriber to lose. Its clea
 
 ## batch
 
-Holds effects back until the function returns, even if something inside calls [`flush`](#flush). Writes are already grouped per microtask, so you need `batch` only around code that flushes.
+<Callout type="warn" title="Deprecated">
+Writes are already grouped until the next flush, so write directly. If something flushes, such as opening an overlay, finish your writes first.
+</Callout>
+
+Holds effects back until the function returns, even if something inside calls [`flush`](#flush).
 
 ```ts
 import { signal, effect, batch, flush } from "elements-kit/signals";

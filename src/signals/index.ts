@@ -82,6 +82,7 @@ const inertStop = (): void => {};
 /**
  * Runs `fn` now and again when a source it read changes; returns a stop function.
  * Later runs come before every {@link postEffect}: write to the DOM here.
+ * A function returned by `fn` is a cleanup, like one passed to {@link onCleanup}.
  * During a server render it does not run and returns a no-op stop.
  */
 export function effect(fn: () => void): () => void {
@@ -130,7 +131,10 @@ export function errorBoundary<T, U>(
   return handle;
 }
 
-/** Runs `fn` and holds effects back until it returns. */
+/**
+ * Runs `fn` and holds effects back until it returns.
+ * @deprecated Writes are already grouped until the next flush: write directly, before any `flush()`.
+ */
 export function batch(fn: () => void): void {
   startBatch();
   try {
