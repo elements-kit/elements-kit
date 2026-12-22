@@ -202,7 +202,7 @@ Effects track dependencies **dynamically** — only the signals actually read du
 Several writes before the microtask run the effect once, with the latest values. An effect that writes a signal it read is queued again and runs later in the same pass, until what it read stops changing.
 
 <Callout type="warn" title="An effect must settle">
-An effect that writes a new value to a signal it reads on every run is stopped after 100,000 repeats, with the error `An effect keeps changing what it reads`. Write only toward a value that stops changing.
+An effect that writes a new value to a signal it reads on every run never settles. After 100,000 passes the flush ends with the error `An effect keeps changing what it reads`; the effect runs again on its next change. Write only toward a value that stops changing.
 </Callout>
 
 Return a function to clean up. It runs before the next run and when the effect stops, like [`onCleanup`](#oncleanup).
