@@ -119,12 +119,13 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 
 ### 5c. `For` reconciliation
 
-- Signature: `<For each={array | Signal<array>} by={(item, index) => key}>{(item, index) => child}</For>`.
-- Keys must be unique. Duplicates produce undefined reordering.
-- On change: existing keys reuse their nodes (no teardown). New keys mount, missing keys unmount, moves reorder in place.
+- Signature: `<For each={array | Signal<array>} by={(item, index) => key}>{(item, index) => child}</For>`. `by` gets the plain item; `children` gets `item()` and `index()`.
+- Keys must be unique. Items sharing a key each get a row, matched in order.
+- On change: new rows are built first, so if one throws the DOM is untouched. Existing keys keep their nodes, and `item()` / `index()` return the new values. New keys mount, missing keys unmount, moves reorder in place.
 - Render callback runs once per key inside its own `effectScope`; `onCleanup` and nested effects fire when the key leaves `each` or the list unmounts.
 - The render callback is **not** a tracking context — wrap reactive reads in `() => signal()` inside returned JSX for per-row live bindings.
-- Complexity: O(n + m), udomdiff-style.
+- Two steps: `mapRows` ([src/map-rows.ts](src/map-rows.ts)) keeps the rows and their scopes, then `For` puts their nodes in order. Hydration uses the same steps and only supplies the server's nodes.
+- Complexity: O(n + m).
 
 ### 5d. Slot semantics
 
@@ -218,7 +219,7 @@ Two subpaths: `elements-kit/server` ([src/server/](src/server/)) and `elements-k
 
 **Marker contract.** The server emits the client runtime's own comment markers: dynamic children as `<!--{-->…<!--}-->` (Slot pairs, §5d) and lists as `<!--<For>-->` / `<!--[key]-->…<!--[/key]-->` / `<!--</For>-->` (§5c). These markers are how the claim pass locates live-binding boundaries.
 
-**Hydration re-executes, then claims.** `hydrate(container, () => <App/>)` runs the component tree in claim mode: jsx calls produce descriptors (JSX evaluates children-first, so DOM walking is deferred), then a top-down walk adopts existing nodes — static elements/text keep identity, `on:` handlers attach, reactive props re-apply through `applyProps`, dynamic children bind live Slots to the claimed markers, `For` adopts per-key entry ranges (`For.hydrateRange`). Closures are recreated by re-execution — nothing is deserialized. Returns `{ dispose }`; teardown follows §6.
+**Hydration re-executes, then claims.** `hydrate(container, () => <App/>)` runs the component tree in claim mode: jsx calls produce descriptors (JSX evaluates children-first, so DOM walking is deferred), then a top-down walk adopts existing nodes — static elements/text keep identity, `on:` handlers attach, reactive props re-apply through `applyProps`, dynamic children bind live Slots to the claimed markers, `For` adopts per-key row ranges (`For.follow`). Closures are recreated by re-execution — nothing is deserialized. Returns `{ dispose }`; teardown follows §6.
 
 - **Mismatch**: the affected subtree renders fresh and replaces the server node; `options.onMismatch` reports it (no `console.*` in src/).
 - **Async children**: pending `promise`/`async` instances are **seeded** from ek-data (walk-order ids match the server's emit-order ids) — the serialized value shows immediately and the instance's own settlement overwrites it (stale-while-revalidate). Without ek-data, server content stays visible until the client value settles.

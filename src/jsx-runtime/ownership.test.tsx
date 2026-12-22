@@ -208,7 +208,7 @@ describe("ownership — For rows", () => {
     }
     const el = (
       <ul>
-        <For each={items} by={(n: number) => n}>{(n: number) => <Row n={n} />}</For>
+        <For each={items} by={(n: number) => n}>{(n) => <Row n={n()} />}</For>
       </ul>
     ) as HTMLElement;
     document.body.appendChild(el);
@@ -332,7 +332,8 @@ describe("ownership — callbacks the DOM runs synchronously have no owner", () 
     const el = (
       <ul>
         <For each={items} by={(n: number) => n}>
-          {(n: number) => {
+          {(item) => {
+            const n = item();
             effect(() => {
               s();
               runs.push(n);
@@ -390,7 +391,8 @@ describe("ownership — errors", () => {
         () => (
           <ul>
             <For each={items} by={(n: number) => n}>
-              {(n: number) => {
+              {(item) => {
+                const n = item();
                 effect(() => {
                   if (bad() === n) throw new Error(`row ${n}`);
                 });

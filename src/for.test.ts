@@ -20,7 +20,7 @@ function mount<T>(
     list.each = each as T[];
   }
   list.by = by;
-  list.children = render;
+  list.children = (item, i) => render(item(), i());
   container.appendChild(list.render());
   return container;
 }
@@ -183,9 +183,10 @@ describe("For", () => {
       const list = new For<{ id: string }>();
       list.by = (it) => it.id;
       list.children = (it) => {
-        onCleanup(() => cleaned.push(it.id));
+        const { id } = it();
+        onCleanup(() => cleaned.push(id));
         const li = document.createElement("li");
-        li.id = it.id;
+        li.id = id;
         return li;
       };
       list.each = [{ id: "a" }, { id: "b" }, { id: "c" }];
@@ -197,6 +198,142 @@ describe("For", () => {
       list.each = [{ id: "c" }];
       flush();
       expect(cleaned).toEqual(["b", "a"]);
+    });
+  });
+
+  describe("a row whose render throws", () => {
+    /** A list whose `bad` rows throw; each change is flushed and its error dropped. */
+    function failing(initial: string[]) {
+      const bad = new Set<string>();
+      const src = signal(initial);
+      const container = mount(
+        src,
+        (item) => item,
+        (item) => {
+          if (bad.has(item)) throw new Error(item);
+          const li = document.createElement("li");
+          li.textContent = item;
+          return li;
+        },
+      );
+      const set = (items: string[]) => {
+        src(items);
+        try {
+          flush();
+        } catch {
+          // the row's error
+        }
+        return texts(container).join("");
+      };
+      return { bad, set };
+    }
+
+    it("rows added before the throw are not added twice", () => {
+      const { bad, set } = failing(["1"]);
+      bad.add("2");
+      set(["1", "2", "3"]);
+      bad.clear();
+      expect(set(["1", "2", "3", "4"])).toBe("1234");
+      expect(set(["4", "3", "2", "1"])).toBe("4321");
+      expect(set([])).toBe("");
+    });
+
+    it("the list on screen stays as it was", () => {
+      const { bad, set } = failing(["1", "2", "3"]);
+      bad.add("x");
+      expect(set(["3", "4", "x", "1"])).toBe("123");
+      bad.clear();
+      expect(set(["3", "4", "x", "1"])).toBe("34x1");
+    });
+
+    it("the order is right after a failed reorder", () => {
+      const { bad, set } = failing(["1", "2", "3"]);
+      bad.add("x");
+      set(["3", "x", "1", "2"]);
+      expect(set(["1", "2", "3"])).toBe("123");
+    });
+  });
+
+  it("a removed row's disconnect callback isn't tracked by the list", () => {
+    const other = signal(0);
+    customElements.define(
+      "x-for-gone",
+      class extends HTMLElement {
+        disconnectedCallback() {
+          other();
+        }
+      },
+    );
+    const src = signal(["a", "b"]);
+    let passes = 0;
+    const container = mount(
+      () => src(),
+      (item, i) => {
+        if (i === 0) passes++;
+        return item;
+      },
+      () => document.createElement("x-for-gone"),
+    );
+    document.body.append(container);
+    src(["a"]);
+    flush();
+    const before = passes;
+    other(1);
+    flush();
+    expect(passes).toBe(before);
+    container.remove();
+  });
+
+  describe("a kept row reads its new item and place", () => {
+    function list(by?: (item: { id: number; text: string }) => number) {
+      const src = signal([
+        { id: 1, text: "a" },
+        { id: 2, text: "b" },
+        { id: 3, text: "c" },
+      ]);
+      const container = document.createElement("div");
+      const list = new For<{ id: number; text: string }>();
+      if (by) list.by = by;
+      list.each = src;
+      let renders = 0;
+      list.children = (item, index) => {
+        renders++;
+        const li = document.createElement("li");
+        effect(() => {
+          li.textContent = `${index()}${item().text}`;
+        });
+        return li;
+      };
+      container.append(list.render());
+      return { src, container, renders: () => renders };
+    }
+
+    it("same key, new object: the node stays and shows the new item", () => {
+      const { src, container, renders } = list((item) => item.id);
+      const [, second] = container.querySelectorAll("li");
+      src(src().map((x) => (x.id === 2 ? { id: 2, text: "B" } : x)));
+      flush();
+      expect(texts(container)).toEqual(["0a", "1B", "2c"]);
+      expect(container.querySelectorAll("li")[1]).toBe(second);
+      expect(renders()).toBe(3);
+    });
+
+    it("moved and removed rows leave the right places", () => {
+      const { src, container } = list((item) => item.id);
+      const [a, b, c] = src();
+      src([c, b, a]);
+      flush();
+      expect(texts(container)).toEqual(["0c", "1b", "2a"]);
+      src([b, a]);
+      flush();
+      expect(texts(container)).toEqual(["0b", "1a"]);
+    });
+
+    it("without `by`, removing the first item shows the others", () => {
+      const { src, container } = list();
+      src(src().slice(1));
+      flush();
+      expect(texts(container)).toEqual(["0b", "1c"]);
     });
   });
 

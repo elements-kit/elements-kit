@@ -1,5 +1,5 @@
 import { Fragment, isFragmentComponent } from "../jsx-runtime/fragment";
-import { For, isForComponent, type Entry } from "../for";
+import { For, isForComponent } from "../for";
 import { createElement } from "../jsx-runtime/element";
 import { setRenderer, type Renderer } from "../jsx-runtime/renderer";
 import { applyProps } from "../jsx-runtime/properties";
@@ -11,7 +11,6 @@ import {
   effectScope,
   isReactive,
   onCleanup,
-  untracked,
 } from "../signals";
 import { ASYNC_REGION, type AsyncRegionMeta } from "../await";
 import { isReactivePromiseLike } from "../utilities/promise";
@@ -390,65 +389,45 @@ function claimFor(cur: Cursor, v: ForVNode, om?: OnMismatch): void {
     return;
   }
 
-  const items = untracked(() => inst.each);
-  const entries = new Map<string | number, Entry>();
-  const order: Array<string | number> = [];
-
-  let node: ChildNode | null = range.start.nextSibling;
-  let index = 0;
-  while (node && node !== range.end && index < items.length) {
-    if (
-      node.nodeType === Node.COMMENT_NODE &&
-      /^\[(?!\/)/.test((node as Comment).data)
-    ) {
-      const startC = node as Comment;
-      const keyStr = startC.data.slice(1, -1);
-      const endC = findEntryEnd(startC, range.end, keyStr);
-      if (!endC) break; // malformed range — reconcile will heal the rest
-
-      const item = items[index] as never;
-      const key = inst.by(item, index);
-      // Server markers carry the encoded key (see server forElement).
-      if (encodeURIComponent(String(key)) !== keyStr) break; // drift — heals
-
-      const dispose = effectScope(() => {
-        const rendered = withClaimRenderer(() => inst.children(item, index));
-        const itemCursor: Cursor = {
-          node: startC.nextSibling,
-          parent: startC.parentNode!,
-        };
-        walkList(itemCursor, rendered, om);
-      });
-      entries.set(key, { start: startC, end: endC, dispose });
-      order.push(key);
-      index++;
-      node = endC.nextSibling;
-      continue;
+  let node = range.start.nextSibling;
+  // Drops server nodes up to the next row, or all that are left.
+  const drop = (all: boolean) => {
+    while (node && node !== range.end && (all || !isRowStart(node))) {
+      const stale = node;
+      node = node.nextSibling;
+      stale.remove();
     }
-    node = node.nextSibling;
-  }
-
-  // Remove server rows the claim couldn't adopt — the first reconcile
-  // rebuilds them fresh. Without this sweep, healed rows would duplicate
-  // the leftover server markup.
-  const keep = new Set<ChildNode>();
-  for (const entry of entries.values()) {
-    let kept: ChildNode | null = entry.start;
-    while (kept) {
-      keep.add(kept);
-      if (kept === entry.end) break;
-      kept = kept.nextSibling;
+  };
+  inst.follow(range.end, (key, view) => {
+    drop(false);
+    // Encoded like the server's markers.
+    const name = encodeURIComponent(String(key));
+    const start = node as Comment;
+    const end =
+      start !== range.end && start.data === `[${name}]`
+        ? findEntryEnd(start, range.end, name)
+        : null;
+    // Not the row the server sent: the rest is built fresh.
+    if (!end) {
+      drop(true);
+      return;
     }
-  }
-  let stray: ChildNode | null = range.start.nextSibling;
-  while (stray && stray !== range.end) {
-    const next = stray.nextSibling;
-    if (!keep.has(stray)) stray.remove();
-    stray = next;
-  }
+    node = end.nextSibling;
+    walkList(
+      { node: start.nextSibling, parent: start.parentNode! },
+      withClaimRenderer(view),
+      om,
+    );
+    return { start, end };
+  });
+  drop(true);
+}
 
-  inst.hydrateRange(range.start, range.end, entries, order);
-  // hydrateRange's first reconcile heals anything the claim skipped.
+function isRowStart(node: Node): boolean {
+  return (
+    node.nodeType === Node.COMMENT_NODE &&
+    /^\[(?!\/)/.test((node as Comment).data)
+  );
 }
 
 function findEntryEnd(

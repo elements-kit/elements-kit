@@ -52,7 +52,7 @@ export default function AstroList() {
       </div>
       <ul style="margin:0">
         <For each={items} by={(item) => item.id}>
-          {(item) => <li>{item.label}</li>}
+          {(item) => <li>{() => item().label}</li>}
         </For>
       </ul>
     </div>

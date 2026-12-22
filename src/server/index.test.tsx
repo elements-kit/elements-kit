@@ -231,7 +231,7 @@ describe("renderToString — composition", () => {
     const html = await renderToString(() => (
       <ul>
         <For each={items} by={(x) => x.id}>
-          {(x) => <li>{x.t}</li>}
+          {(x) => <li>{x().t}</li>}
         </For>
       </ul>
     ));

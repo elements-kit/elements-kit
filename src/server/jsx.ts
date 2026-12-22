@@ -1,7 +1,7 @@
 import { isFragmentComponent } from "../jsx-runtime/fragment";
 import type { JSX } from "../jsx-runtime";
 import { isForComponent } from "../for";
-import { isReactive, untracked } from "../signals";
+import { isReactive, signal, untracked } from "../signals";
 import {
   AttrAliases,
   BooleanAttributes,
@@ -271,7 +271,10 @@ function forElement(props: Record<string, unknown>): SNode {
   const by =
     (props.by as (item: unknown, index: number) => string | number) ??
     ((_item: unknown, index: number) => index);
-  const render = props.children as (item: unknown, index: number) => unknown;
+  const render = props.children as (
+    item: () => unknown,
+    index: () => number,
+  ) => unknown;
 
   const chunks: Chunk[] = [FOR_OPEN];
   (items ?? []).forEach((item, index) => {
@@ -281,7 +284,7 @@ function forElement(props: Record<string, unknown>): SNode {
     const key = encodeURIComponent(String(by(item, index)));
     chunks.push(
       `<!--[${key}]-->`,
-      ...child(render(item, index)),
+      ...child(render(signal(item), signal(index))),
       `<!--[/${key}]-->`,
     );
   });

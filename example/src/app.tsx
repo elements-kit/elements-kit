@@ -83,12 +83,12 @@ export class App {
           >
             {(name, i) => (
               <button
-                on:click={() => activeTab(i)}
+                on:click={() => activeTab(i())}
                 style:background={computed(() =>
-                  activeTab() === i ? "#3b82f6" : "#e5e7eb",
+                  activeTab() === i() ? "#3b82f6" : "#e5e7eb",
                 )}
                 style:color={computed(() =>
-                  activeTab() === i ? "white" : "black",
+                  activeTab() === i() ? "white" : "black",
                 )}
                 style={{
                   padding: "6px 12px",

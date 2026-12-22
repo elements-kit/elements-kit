@@ -80,9 +80,9 @@ Each `<For>` item runs its render callback inside its own `effectScope`. `onClea
 ```tsx
 <For each={rows} by={(r) => r.id}>
   {(row) => {
-    const off = subscribe(row.id);
+    const off = subscribe(row().id);
     onCleanup(off); // fires when this row is removed
-    return <li>{row.label}</li>;
+    return <li>{() => row().label}</li>;
   }}
 </For>
 ```

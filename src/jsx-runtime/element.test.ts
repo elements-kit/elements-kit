@@ -231,7 +231,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     // into a child effectScope so it fires on parent teardown.
     //
     // Each item must be rendered via createElement so it gets a Symbol.dispose
-    // — For's cleanEntry calls disposeElement which requires it.
+    // — For's disposeRange calls disposeElement which requires it.
     const spy = vi.fn();
     const s = signal(0);
 

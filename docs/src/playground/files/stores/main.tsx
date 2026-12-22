@@ -26,11 +26,11 @@ export class App {
             {(item) => (
               <li style="display: flex; justify-content: space-between; padding: 4px 0">
                 <span>
-                  {item.name} × {() => item.qty}
+                  {() => item().name} × {() => item().qty}
                 </span>
                 <span>
-                  ${() => (item.price * item.qty).toFixed(2)}{" "}
-                  <button on:click={() => cart.remove(item.name)}>✕</button>
+                  ${() => (item().price * item().qty).toFixed(2)}{" "}
+                  <button on:click={() => cart.remove(item().name)}>✕</button>
                 </span>
               </li>
             )}

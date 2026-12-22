@@ -3,7 +3,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToString } from "../server";
 import { hydrate } from "./index";
-import { signal, flush } from "../signals";
+import { computed, signal, flush } from "../signals";
 import type { Props } from "../jsx-runtime/infer";
 import { promise } from "../utilities/promise";
 import { For } from "../for";
@@ -90,6 +90,32 @@ describe("hydrate — DOM adoption", () => {
 });
 
 describe("hydrate — For lists", () => {
+  it("an adopted row shows its new item and keeps its node", async () => {
+    const items = signal([{ id: 1, t: "a" }]);
+    const app = () => (
+      <ul>
+        <For each={items} by={(x) => x.id}>
+          {(x, i) => (
+            <li title={computed(() => x().t)}>
+              {i}
+              {() => x().t}
+            </li>
+          )}
+        </For>
+      </ul>
+    );
+    const container = await serve(app);
+    const mismatches: unknown[] = [];
+    hydrate(container, app, { onMismatch: (m) => mismatches.push(m) });
+    const li = container.querySelector("li")!;
+    items([{ id: 0, t: "z" }, { id: 1, t: "b" }]);
+    flush();
+    expect(mismatches).toEqual([]);
+    expect(container.querySelectorAll("li")[1]).toBe(li);
+    expect(li.textContent).toBe("1b");
+    expect(li.title).toBe("b");
+  });
+
   it("claims list entries and reconciles updates without rebuilding survivors", async () => {
     const make = () => [
       { id: 1, t: "a" },
@@ -99,7 +125,7 @@ describe("hydrate — For lists", () => {
     const app = () => (
       <ul>
         <For each={items} by={(x) => x.id}>
-          {(x) => <li>{x.t}</li>}
+          {(x) => <li>{() => x().t}</li>}
         </For>
       </ul>
     );

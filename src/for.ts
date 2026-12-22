@@ -1,37 +1,34 @@
 import {
   effect,
-  effectScope,
-  getOwner,
   onCleanup,
+  runWithOwner,
   signal,
   trigger,
-  runWithOwner,
   untracked,
-  type OwnerNode,
 } from "@/signals";
 import { disposeElement } from "@/jsx-runtime/element";
 import type { MaybeReactiveProps } from "./jsx-runtime/infer";
+import { type Key, type KeyFn, mapRows } from "./map-rows";
 
-type KeyFn<T> = (item: T, index: number) => string | number;
 type RenderFn<T> = (
-  item: T,
-  index: number,
+  item: () => T,
+  index: () => number,
 ) => Element | DocumentFragment | null;
 
-export interface Entry {
-  /** Marks the start of this item's DOM range. */
-  start: Comment;
-  /** Marks the end of this item's DOM range. */
-  end: Comment;
-  /** Disposes effects/onCleanup registered by the render callback for this item. */
-  dispose: () => void;
+/** The comments around a row's nodes. */
+interface RowRange {
+  start: ChildNode;
+  end: ChildNode;
 }
 
 /**
  * Props for `<For>`, derived from its public instance fields.
- * `each` and `children` are required; `by` is optional (identity keying by
+ * `each` and `children` are required; `by` is optional (the index by
  * default). Non-function props also accept a reactive getter — `each` takes a
  * signal of arrays.
+ *
+ * `children` runs once per key. It gets the item and index as functions: a row
+ * that is kept reads its new item and place from them.
  *
  * @example
  * ```tsx
@@ -43,7 +40,7 @@ export interface Entry {
  * const props: ForProps<{ id: number; text: string }> = {
  *   each: todos,
  *   by: (t) => t.id,
- *   children: (t) => <li>{t.text}</li>,
+ *   children: (t) => <li>{() => t().text}</li>,
  * };
  * ```
  */
@@ -64,7 +61,7 @@ type ForProps<T> = MaybeReactiveProps<{
  * const todos = signal([{ id: 1, text: "write docs" }]);
  *
  * <For each={todos} by={(t) => t.id}>
- *   {(t) => <li>{t.text}</li>}
+ *   {(t) => <li>{() => t().text}</li>}
  * </For>
  * ```
  */
@@ -75,7 +72,7 @@ export class For<T = unknown> {
 
   readonly #each = signal<T[] | (() => T[])>([]);
   get each(): T[] {
-    // Unwrap plain thunks here: the read happens inside the reconcile
+    // Unwrap plain thunks here: the read happens inside the list's
     // effect, so signals the thunk touches are tracked — `each={() => sig()}`
     // stays live even though applyProps only unwraps branded reactives.
     const v = this.#each();
@@ -92,211 +89,96 @@ export class For<T = unknown> {
   by: KeyFn<T> = (_, i) => i;
   children: RenderFn<T> = () => null;
 
-  // Mutable (not readonly): the hydrate claim pass rebinds them to
-  // server-rendered comments via `hydrateRange`.
-  #start = document.createComment("<For>");
-  #end = document.createComment("</For>");
-  readonly #cache = new Map<string | number, Entry>();
-  /** Keys in current DOM order — needed for prefix/suffix optimisation. */
-  #order: Array<string | number> = [];
-  /** Owns the rows: whatever renders the list. */
-  #owner: OwnerNode | undefined;
-
   render(): DocumentFragment {
-    const fragment = document.createDocumentFragment();
-    fragment.appendChild(this.#start);
-    fragment.appendChild(this.#end);
-    this.#follow();
+    const fragment = createRange("<For>", "</For>", null);
+    this.follow(fragment.lastChild as Comment);
     return fragment;
   }
 
   /**
-   * @internal Hydrate support: adopt server-rendered range markers and
-   * pre-claimed entries instead of creating a fresh range. The first
-   * reconcile run sees matching key order and performs no DOM operations;
-   * later `each` changes reconcile against the adopted entries as usual.
+   * @internal Shows the list before `end`, now and on every change of `each`,
+   * until the owner is disposed. `claim` gives the server-rendered row for a
+   * key during the first pass, or nothing when the row must be built.
    */
-  hydrateRange(
-    start: Comment,
+  follow(
     end: Comment,
-    entries: ReadonlyMap<string | number, Entry>,
-    order: ReadonlyArray<string | number>,
+    claim?: (key: Key, view: () => unknown) => RowRange | undefined,
   ): void {
-    this.#start = start;
-    this.#end = end;
-    for (const [key, entry] of entries) this.#cache.set(key, entry);
-    this.#order = [...order];
-    this.#follow();
-  }
-
-  /** Reconcile now and on every change of `each`, until the owner is disposed. */
-  #follow(): void {
-    this.#owner = getOwner();
-    effect(() => this.#reconcile());
-    // Leaves the DOM alone: whatever tears the list down removes it.
-    onCleanup(() => {
-      for (const entry of this.#cache.values()) cleanEntry(entry);
-      this.#cache.clear();
-      this.#order = [];
+    const rows = mapRows<T, RowRange>((item, index, key) => {
+      const view = () => this.children(item, index);
+      const claimed = claim?.(key, view);
+      if (claimed) return claimed;
+      const range = createRange(`[${key}]`, `[/${key}]`, view());
+      return { start: range.firstChild!, end: range.lastChild! };
     });
-  }
-
-  #reconcile(): void {
-    const parent = this.#start.parentNode;
-    if (!parent) return;
-
-    const items = this.each;
-    const b = items.map((item, i) => this.by(item, i)); // desired key order
-    const bSet = new Set(b);
-
-    // ─ Remove stale entries ────────────────────────────────────────────────
-    for (const [key, entry] of this.#cache) {
-      if (!bSet.has(key)) {
-        removeEntry(entry);
-        this.#cache.delete(key);
-      }
-    }
-
-    // Surviving old keys in their current DOM order (stale keys removed).
-    const a = this.#order.filter((k) => this.#cache.has(k));
-
-    let aStart = 0,
-      aEnd = a.length;
-    let bStart = 0,
-      bEnd = b.length;
-
-    // ─ Common prefix ──────────────────────────────────────────────────────
-    while (aStart < aEnd && bStart < bEnd && a[aStart] === b[bStart]) {
-      aStart++;
-      bStart++;
-    }
-
-    // ─ Common suffix ──────────────────────────────────────────────────────
-    while (aEnd > aStart && bEnd > bStart && a[aEnd - 1] === b[bEnd - 1]) {
-      aEnd--;
-      bEnd--;
-    }
-
-    // Anchor: start of the (already-correct) suffix region, or </For>.
-    const after: Node =
-      bEnd < b.length ? this.#cache.get(b[bEnd])!.start : this.#end;
-
-    // ─ Pure append (old range exhausted) ──────────────────────────────────
-    if (aStart === aEnd) {
-      let cursor: Node = after;
-      for (let i = bEnd - 1; i >= bStart; i--) {
-        const key = b[i];
-        const { entry, rendered } = this.#makeEntry(key, items[i], i);
-        insertEntry(parent, entry, cursor, rendered);
-        this.#cache.set(key, entry);
-        cursor = entry.start;
-      }
-      this.#order = [...b];
-      return;
-    }
-
-    // ─ Insert / reorder middle region ─────────────────────────────────────
-    // Backward scan: cursor starts just after the suffix and moves left as
-    // each entry is placed in the correct position.
-    let cursor: Node = after;
-    for (let i = bEnd - 1; i >= bStart; i--) {
-      const key = b[i];
-      let entry = this.#cache.get(key);
-
-      if (!entry) {
-        const made = this.#makeEntry(key, items[i], i);
-        entry = made.entry;
-        insertEntry(parent, entry, cursor, made.rendered);
-        this.#cache.set(key, entry);
-      } else if (entry.end.nextSibling !== cursor) {
-        moveEntry(parent, entry, cursor);
-      }
-
-      cursor = entry.start;
-    }
-
-    // After reconcile the DOM order matches b exactly.
-    this.#order = [...b];
-  }
-
-  // Each item's render runs inside its own effectScope. onCleanup calls and
-  // nested effects created during render are scoped to that entry — disposed
-  // when the item is removed, not only on full list teardown.
-  #makeEntry(
-    key: string | number,
-    item: T,
-    index: number,
-  ): { entry: Entry; rendered: Node | null } {
-    let rendered = null as Node | null;
-    // The list's owner, not the reconcile effect: the scope ends when the item
-    // is removed, and its errors still reach a boundary around the list.
-    const dispose = runWithOwner(this.#owner, () =>
-      effectScope(() => {
-        rendered = this.children(item, index) as Node | null;
-      }),
-    );
-    return {
-      entry: {
-        start: document.createComment(`[${key}]`),
-        end: document.createComment(`[/${key}]`),
-        dispose,
-      },
-      rendered,
-    };
+    let shown: RowRange[] = [];
+    effect(() => {
+      const next = rows(this.each, this.by);
+      const parent = end.parentNode;
+      if (!parent) return;
+      // Connect and disconnect callbacks fire here: they must not belong to this effect.
+      runWithOwner(undefined, () => place(parent, shown, next, end));
+      shown = next;
+    });
+    // Later rows are always built: the server's nodes are used up.
+    claim = undefined;
+    // Leaves the DOM alone: whatever tears the list down removes it.
+    onCleanup(() => shown.forEach(disposeRange));
   }
 }
 
-// ─ Range helpers ──────────────────────────────────────────────────────────────
+// ─ Ranges ─────────────────────────────────────────────────────────────────────
 
-function insertEntry(
-  parent: Node,
-  entry: Entry,
-  before: Node,
-  rendered: Node | null,
-): void {
-  // Connect callbacks fire here: they must not belong to the reconcile effect.
-  runWithOwner(undefined, () => {
-    parent.insertBefore(entry.start, before);
-    if (rendered) parent.insertBefore(rendered, before); // fragment children transfer inline
-    parent.insertBefore(entry.end, before);
-  });
+/** Makes the rows before `end` go from `shown` to `next`. */
+function place(parent: Node, shown: RowRange[], next: RowRange[], end: Node): void {
+  const kept = new Set(next);
+  for (const row of shown) {
+    if (kept.has(row)) continue;
+    disposeRange(row);
+    for (const node of rangeNodes(row)) node.remove();
+  }
+  // Last to first: a row already followed by the right node stays.
+  let before = end;
+  for (let i = next.length - 1; i >= 0; i--) {
+    const row = next[i];
+    if (row.end.nextSibling !== before) {
+      // A new row is still in the fragment it was built in.
+      let range = row.start.parentNode!;
+      if (range === parent) {
+        range = document.createDocumentFragment();
+        for (const node of rangeNodes(row)) range.appendChild(node);
+      }
+      parent.insertBefore(range, before);
+    }
+    before = row.start;
+  }
 }
 
-// Dispose reactive children without touching the DOM — used on parent teardown
-// where the DOM is already being removed by the parent.
-function cleanEntry(entry: Entry): void {
-  let node: ChildNode | null = entry.start.nextSibling;
-  while (node && node !== entry.end) {
-    const next = node.nextSibling;
+function createRange(
+  start: string,
+  end: string,
+  content: Node | null,
+): DocumentFragment {
+  const fragment = document.createDocumentFragment();
+  fragment.appendChild(document.createComment(start));
+  if (content) fragment.appendChild(content);
+  fragment.appendChild(document.createComment(end));
+  return fragment;
+}
+
+/** Disposes elements made with no owner; the row's scope has the rest. */
+function disposeRange(range: RowRange): void {
+  for (const node of rangeNodes(range))
     if (node instanceof Element) disposeElement(node);
-    node = next;
-  }
-  entry.dispose();
 }
 
-// Dispose reactive children AND remove the entry's DOM range — used during
-// reconciliation when a key is no longer present in the new array.
-function removeEntry(entry: Entry): void {
-  cleanEntry(entry);
-  for (const node of entryNodes(entry)) node.remove();
-}
-
-function moveEntry(parent: Node, entry: Entry, before: Node): void {
-  runWithOwner(undefined, () => {
-    const fragment = document.createDocumentFragment();
-    for (const node of entryNodes(entry)) fragment.appendChild(node);
-    parent.insertBefore(fragment, before);
-  });
-}
-
-// The row's markers and what's between them. A walk, not a Range: Range work
-// grows with the number of rows.
-function entryNodes(entry: Entry): ChildNode[] {
+// A walk, not a DOM Range: its work grows with the number of rows.
+function rangeNodes(range: RowRange): ChildNode[] {
   const nodes: ChildNode[] = [];
-  let node: ChildNode | null = entry.start;
+  let node: ChildNode | null = range.start;
   while (node) {
     nodes.push(node);
-    if (node === entry.end) break;
+    if (node === range.end) break;
     node = node.nextSibling;
   }
   return nodes;

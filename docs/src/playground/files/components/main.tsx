@@ -39,21 +39,21 @@ export class App extends TodoStore {
 
         <ul style="padding: 0; list-style: none">
           <For each={this.visible} by={(t) => t.id}>
-            {(todo: Todo) => (
+            {(todo) => (
               <li style="display: flex; gap: 8px; align-items: center; padding: 4px 0">
                 <input
                   type="checkbox"
-                  checked={computed(() => todo.done)}
-                  on:change={() => (todo.done = !todo.done)}
+                  checked={computed(() => todo().done)}
+                  on:change={() => (todo().done = !todo().done)}
                 />
                 <span
                   style:text-decoration={computed(() =>
-                    todo.done ? "line-through" : "none",
+                    todo().done ? "line-through" : "none",
                   )}
                 >
-                  {todo.text}
+                  {() => todo().text}
                 </span>
-                <button on:click={() => this.remove(todo.id)}>✕</button>
+                <button on:click={() => this.remove(todo().id)}>✕</button>
               </li>
             )}
           </For>

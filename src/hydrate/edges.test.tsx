@@ -125,7 +125,7 @@ describe("hydrate edges — For", () => {
     const app = () => (
       <ul>
         <For each={items} by={(x) => x.id}>
-          {(x) => <li>{x.t}</li>}
+          {(x) => <li>{() => x().t}</li>}
         </For>
       </ul>
     );
@@ -151,7 +151,7 @@ describe("hydrate edges — For", () => {
     const app = () => (
       <ul>
         <For each={items} by={(x) => x.id}>
-          {(x) => <li>{x.t}</li>}
+          {(x) => <li>{() => x().t}</li>}
         </For>
       </ul>
     );
@@ -179,7 +179,7 @@ describe("hydrate edges — For", () => {
     const app = () => (
       <ul>
         <For each={items} by={(x) => x.id}>
-          {(x) => <li>{x.t}</li>}
+          {(x) => <li>{() => x().t}</li>}
         </For>
       </ul>
     );
@@ -275,4 +275,29 @@ describe("hydrate edges — raw HTML regions", () => {
   });
 
 
+});
+
+describe("hydrate edges — For rows that differ from the server", () => {
+  it("adopts rows up to the first difference and builds the rest", async () => {
+    const list = signal(["a", "b", "c"]);
+    const app = () => (
+      <ul>
+        <For each={list} by={(x) => x}>
+          {(x) => <li>{x}</li>}
+        </For>
+      </ul>
+    );
+    const container = await serve(app);
+    const [a] = container.querySelectorAll("li");
+    list(["a", "x", "c"]);
+
+    hydrate(container, app);
+
+    const now = [...container.querySelectorAll("li")];
+    expect(now.map((li) => li.textContent)).toEqual(["a", "x", "c"]);
+    expect(now[0]).toBe(a);
+    list(["c", "a"]);
+    flush();
+    expect(container.textContent).toBe("ca");
+  });
 });
