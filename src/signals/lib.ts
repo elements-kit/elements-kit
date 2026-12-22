@@ -12,9 +12,6 @@ export interface OwnerNode extends ReactiveNode {
 	cleanup: (() => void) | (() => void)[] | undefined;
 }
 
-interface EffectScopeNode extends OwnerNode {
-}
-
 interface EffectNode extends OwnerNode {
 	fn: () => void;
 	type: 0 | 1;
@@ -242,7 +239,7 @@ export function effect(fn: () => void, type: 0 | 1 = EFFECT): () => void {
 		subsTail: undefined,
 		deps: undefined,
 		depsTail: undefined,
-		flags: ReactiveFlags.Watching | ReactiveFlags.RecursedCheck,
+		flags: ReactiveFlags.None,
 	};
 	if (activeOwner !== undefined) {
 		attach(e, activeOwner);
@@ -254,40 +251,13 @@ export function effect(fn: () => void, type: 0 | 1 = EFFECT): () => void {
 		schedule();
 		return dispose.bind(undefined, e);
 	}
-	const prevSub = setActiveSub(e);
-	const prevOwner = activeOwner;
-	activeOwner = e;
-	let failed = false;
-	let error: unknown;
-	try {
-		++runDepth;
-		addCleanup(e, fn());
-	} catch (err) {
-		failed = true;
-		error = err;
-	} finally {
-		--runDepth;
-		activeSub = prevSub;
-		activeOwner = prevOwner;
-		if (e.flags & Disposed) {
-			releaseLate(e);
-		} else {
-			e.flags &= ~ReactiveFlags.RecursedCheck;
-		}
-	}
-	if (e.flags & ReactiveFlags.Recursed) {
-		requeue(e, failed);
-	}
-	// With no boundary the creator gets the error.
-	if (failed && !fail(e, error, prevOwner)) {
-		throw error;
-	}
+	execute(e);
 	return dispose.bind(undefined, e);
 }
 
 /** Owns what `fn` creates; reads inside `fn` are not tracked. */
 export function effectScope(fn: () => void): () => void {
-	const e: EffectScopeNode = {
+	const e: OwnerNode = {
 		owner: undefined,
 		lastChild: undefined,
 		prevSibling: undefined,
@@ -476,6 +446,11 @@ function run(e: EffectNode): void {
 		// Stopped by an owner, the dependency check or one of its own cleanups.
 		return;
 	}
+	execute(e);
+}
+
+/** Runs the effect's function. With no boundary its error goes to the caller. */
+function execute(e: EffectNode): void {
 	e.depsTail = undefined;
 	e.flags = ReactiveFlags.Watching | ReactiveFlags.RecursedCheck;
 	const prevSub = setActiveSub(e);
@@ -791,6 +766,7 @@ function follow(w: WatchNode): void {
 	w.depsTail = undefined;
 	w.flags = ReactiveFlags.Watching | ReactiveFlags.RecursedCheck;
 	runWithOwner(undefined, () => {
+		// It tracks but owns nothing.
 		activeSub = w;
 		++cycle;
 		try {
@@ -853,7 +829,9 @@ function computedOper<T>(this: ComputedNode<T>): T {
 		return this.value!;
 	}
 	if (
-		flags & ReactiveFlags.Dirty
+		// None: never computed.
+		!flags
+		|| flags & ReactiveFlags.Dirty
 		|| (
 			flags & ReactiveFlags.Pending
 			&& (
@@ -866,29 +844,6 @@ function computedOper<T>(this: ComputedNode<T>): T {
 			const subs = this.subs;
 			if (subs !== undefined) {
 				shallowPropagate(subs);
-			}
-		}
-	} else if (!flags) {
-		this.flags = ReactiveFlags.Mutable | ReactiveFlags.RecursedCheck;
-		const prevSub = setActiveSub(this);
-		const prevOwner = activeOwner;
-		activeOwner = this;
-		let errored = 0;
-		try {
-			++busyDepth;
-			this.value = this.getter();
-		} catch (error) {
-			errors.set(this, error);
-			errored = Errored;
-		} finally {
-			--busyDepth;
-			activeSub = prevSub;
-			activeOwner = prevOwner;
-			if (this.flags & Disposed) {
-				releaseLate(this);
-				this.flags |= errored;
-			} else {
-				this.flags = (this.flags & ~ReactiveFlags.RecursedCheck) | errored;
 			}
 		}
 	}
@@ -959,12 +914,16 @@ function detach(node: OwnerNode): void {
 
 function dispose(node: OwnerNode): void {
 	detach(node);
-	// Never computed: its first read still runs it, once.
-	node.flags = 'getter' in node && !node.flags ? Disposed | ReactiveFlags.Dirty : Disposed | (node.flags & Errored);
+	node.flags = disposedFlags(node);
 	release(node);
 	if (parked && !flushing && !runDepth && !busyDepth) {
 		unpark();
 	}
+}
+
+function disposedFlags(node: OwnerNode): number {
+	// A computed never computed: its first read still runs it, once.
+	return 'getter' in node && !node.flags ? Disposed | ReactiveFlags.Dirty : Disposed | (node.flags & Errored);
 }
 
 function unpark(): never {
@@ -1002,9 +961,7 @@ function clean(root: OwnerNode): void {
 		const child: OwnerNode | undefined = node.lastChild;
 		if (child !== undefined) {
 			detach(child);
-			// Never computed: its first read still runs it, once.
-			const flags = child.flags;
-			child.flags = 'getter' in child && !flags ? Disposed | ReactiveFlags.Dirty : Disposed | (flags & Errored);
+			child.flags = disposedFlags(child);
 			if (failedCount) {
 				settle(child);
 			}
@@ -1074,17 +1031,17 @@ function releaseLate(node: OwnerNode): void {
 }
 
 /** Anything but a function is ignored: an effect's returned value comes here as is. */
-function addCleanup(node: OwnerNode, fn: unknown): void {
+function addCleanup(node: OwnerNode, fn: (() => void) | void): void {
 	if (typeof fn !== 'function') {
 		return;
 	}
 	const cleanup = node.cleanup;
 	if (cleanup === undefined) {
-		node.cleanup = fn as () => void;
+		node.cleanup = fn;
 	} else if (typeof cleanup === 'function') {
-		node.cleanup = [cleanup, fn as () => void];
+		node.cleanup = [cleanup, fn];
 	} else {
-		cleanup.push(fn as () => void);
+		cleanup.push(fn);
 	}
 }
 
