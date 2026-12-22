@@ -302,7 +302,7 @@ Defined in [../integrations/react.ts](../integrations/react.ts), not under `util
 
 ## Cleanup
 
-Full rules → [ARCHITECTURE §6](../../ARCHITECTURE.md). Short version: `onCleanup` in current scope auto-disposes. Composite returns expose `[Symbol.dispose]` / `using`. Raw `Signal` / `Computed` never carry `Symbol.dispose`.
+Full rules → [ARCHITECTURE §6](../../ARCHITECTURE.md). Short version: `onCleanup` in current scope auto-disposes. An element belongs to the scope that created it, not to where it sits in the DOM. Composite returns expose `[Symbol.dispose]` / `using`. Raw `Signal` / `Computed` never carry `Symbol.dispose`.
 
 ## Environment
 

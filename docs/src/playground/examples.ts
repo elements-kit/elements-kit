@@ -24,7 +24,7 @@ const section = (name: string, page: string, items: [id: string, title: string, 
 export const examples: Example[] = [
   ...section("Signals", "/signals", [
     ["signals-counter", "Counter"],
-    ["signals-batch", "Batch"],
+    ["signals-batch", "Grouped writes"],
     ["signals-cleanup", "onCleanup"],
     ["signals-effect-scope", "effectScope"],
     ["signals-untracked", "untracked"],

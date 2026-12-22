@@ -70,7 +70,7 @@ class Cart {
 
 const cart = new Cart();
 effect(() => console.log("total:", cart.total()));
-cart.items = [...cart.items, { name: "Tea", price: 4 }]; // total: 4
+cart.items = [...cart.items, { name: "Tea", price: 4 }]; // next microtask → total: 4
 ```
 
 Docs: [Signals](https://elements-kit.com/signals) · [Stores](https://elements-kit.com/stores) · [Scopes](https://elements-kit.com/scopes)

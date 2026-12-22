@@ -1,4 +1,4 @@
-import { signal, effect, batch, untracked, trigger } from "elements-kit/signals";
+import { signal, effect, untracked, trigger } from "elements-kit/signals";
 
 export const x = signal(1);
 export const y = signal(2);
@@ -9,11 +9,8 @@ effect(() => {
   trigger(batchLogs);
 });
 
-// Both writes land before the effect re-runs: one log, not two.
-// The batch keeps that true even if something inside flushes.
+// Effects run after the current code, so both writes give one log, not two.
 export function addTenToBoth() {
-  batch(() => {
-    x(x() + 10);
-    y(y() + 10);
-  });
+  x(x() + 10);
+  y(y() + 10);
 }

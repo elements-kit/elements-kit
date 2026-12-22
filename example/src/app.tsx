@@ -2,7 +2,6 @@ import {
   signal,
   computed,
   effect,
-  batch,
   onCleanup,
   effectScope,
   untracked,
@@ -157,7 +156,7 @@ function DemoBatch() {
   return (
     <div style="border: 1px solid #e5e7eb; border-radius: 8px; padding: 1rem;">
       <h3 style="margin-top: 0;">
-        Batch (multiple writes → single notification)
+        Grouped writes (several writes → one effect run)
       </h3>
       <p>
         x: <strong>{() => x()}</strong>
@@ -168,14 +167,12 @@ function DemoBatch() {
         <button on:click={() => x(x() + 1)}>x +1</button>
         <button on:click={() => y(y() + 1)}>y +1</button>
         <button
-          on:click={() =>
-            batch(() => {
-              x(x() + 10);
-              y(y() + 10);
-            })
-          }
+          on:click={() => {
+            x(x() + 10);
+            y(y() + 10);
+          }}
         >
-          Batch (x+10, y+10)
+          Both (x+10, y+10)
         </button>
         <button
           on:click={() => {
@@ -186,7 +183,7 @@ function DemoBatch() {
         </button>
       </div>
       <div style="margin-top: 1rem;">
-        <strong>Effect logs (note: batch = 1 log, separate = 2 logs):</strong>
+        <strong>Effect logs (one per click):</strong>
         <div
           style={{
             background: "#f9fafb",
