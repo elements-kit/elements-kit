@@ -113,8 +113,8 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 
 ### 5b. React integration
 
-- **`useSignal(reader)`** — `reader` is `Signal<T>`, `Computed<T>`, or `() => T`. Subscribes via `useSyncExternalStore`; re-renders on identity change.
-- **`useScope(callback)`** — `effectScope` tied to component lifetime; disposes on unmount. StrictMode-safe: scope is held in a ref, second pass reuses it.
+- **`useSignal(reader)`** — `reader` is `Signal<T>`, `Computed<T>`, or `() => T`. Subscribes via `useSyncExternalStore`; re-renders on identity change. React hears of a change inside the write, not at the flush, so a controlled input keeps its caret.
+- **`useScope(callback)`** — `effectScope` tied to component lifetime; disposes on unmount. If React cleans up the component and shows it again (StrictMode, `<Activity>`), the callback runs again in a new scope.
 - Signals used purely in JSX (outside React) update the DOM directly and do not cause React re-renders. Only `useSignal` bridges into React's render pipeline.
 
 ### 5c. `For` reconciliation

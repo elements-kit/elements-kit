@@ -20,6 +20,11 @@ interface EffectNode extends OwnerNode {
 	type: 0 | 1;
 }
 
+interface WatchNode extends ReactiveNode {
+	source: () => unknown;
+	tell: () => void;
+}
+
 interface ComputedNode<T = any> extends OwnerNode {
 	value: T | undefined;
 	getter: (previousValue?: T) => T;
@@ -73,6 +78,8 @@ const EFFECT = 0;
 export const POST = 1;
 // Effects waiting to run, by type: post effects go last.
 const queues: [EffectNode[], EffectNode[]] = [[], []];
+// Watches the current write reached.
+const reached: WatchNode[] = [];
 // Failed effects and the boundary that took their error.
 const failedNodes = new WeakMap<OwnerNode, BoundaryNode>();
 // What the getter of an Errored computed threw.
@@ -90,9 +97,13 @@ const {
 		}
 		return updateSignal(node);
 	},
-	notify(effect: EffectNode) {
-		queues[effect.type].push(effect);
-		effect.flags &= ~ReactiveFlags.Watching;
+	notify(node: EffectNode | WatchNode) {
+		if ('tell' in node) {
+			reached.push(node);
+		} else {
+			queues[node.type].push(node);
+		}
+		node.flags &= ~ReactiveFlags.Watching;
 	},
 	unwatched(node: SignalNode | ComputedNode) {
 		if (
@@ -376,9 +387,7 @@ export function trigger(fn: () => void) {
 				shallowPropagate(subs);
 			}
 		}
-		if (!batchDepth) {
-			schedule();
-		}
+		changed();
 	}
 }
 
@@ -591,9 +600,7 @@ function retry(this: BoundaryNode): void {
 		invalidate(c);
 		stale(c);
 	}
-	if (!batchDepth) {
-		schedule();
-	}
+	changed();
 }
 
 /** Marks the failed computeds `sub` depends on, at any depth, to recompute. */
@@ -765,6 +772,52 @@ export function onFlush(fn: () => void): void {
 	});
 }
 
+/**
+ * Calls `tell` at the end of each write that reaches `source`, also in a batch or an effect.
+ * For a host that must hear of a change at once; it should only ask for the new value.
+ */
+export function watch(source: () => unknown, tell: () => void): () => void {
+	const w: WatchNode = { source, tell, deps: undefined, depsTail: undefined, flags: ReactiveFlags.None };
+	follow(w);
+	return () => {
+		w.depsTail = undefined;
+		w.flags = ReactiveFlags.None;
+		purgeDeps(w);
+	};
+}
+
+/** Reads the source again, so the next change reaches the watch. */
+function follow(w: WatchNode): void {
+	w.depsTail = undefined;
+	w.flags = ReactiveFlags.Watching | ReactiveFlags.RecursedCheck;
+	runWithOwner(undefined, () => {
+		activeSub = w;
+		++cycle;
+		try {
+			w.source();
+		} catch {
+			// The host meets the error when it reads the source.
+		}
+	});
+	w.flags = ReactiveFlags.Watching;
+	purgeDeps(w);
+}
+
+/** After a write: effects wait for the flush, watches are told now. */
+function changed(): void {
+	if (!batchDepth) {
+		schedule();
+	}
+	while (reached.length) {
+		const w = reached.shift()!;
+		// No deps: stopped meanwhile.
+		if (w.deps !== undefined) {
+			follow(w);
+			runWithOwner(undefined, w.tell);
+		}
+	}
+}
+
 function schedule(): void {
 	if (!scheduled && !flushing) {
 		scheduled = true;
@@ -857,9 +910,7 @@ function signalOper<T>(this: SignalNode<T>, ...value: [T]): T | void {
 			if (subs !== undefined) {
 				++writes;
 				propagate(subs, !!runDepth);
-				if (!batchDepth) {
-					schedule();
-				}
+				changed();
 			}
 		}
 	} else {
