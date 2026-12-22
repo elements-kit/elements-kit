@@ -221,4 +221,29 @@ describe("Slot — disposal of dropped content", () => {
     stop();
     el.remove();
   });
+
+  it("a removed element's disconnect callback isn't tracked by the running effect", () => {
+    const other = signal(0);
+    customElements.define(
+      "x-slot-gone",
+      class extends HTMLElement {
+        disconnectedCallback() {
+          other();
+        }
+      },
+    );
+    const s = new Slot();
+    const host = document.createElement("div");
+    document.body.append(host);
+    host.append(s.get(document.createElement("x-slot-gone")));
+    let runs = 0;
+    const stop = effect(() => {
+      runs++;
+      s.set("text");
+    });
+    other(1); flush();
+    expect(runs).toBe(1);
+    stop();
+    host.remove();
+  });
 });

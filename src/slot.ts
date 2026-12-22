@@ -63,8 +63,12 @@ export class Slot {
     }
     // A loop, not a Range: deleting a Range can scan every node in the parent.
     if (this.#start.parentNode !== this.#end.parentNode) return;
-    let next: ChildNode | null;
-    while ((next = this.#start.nextSibling) && next !== this.#end) next.remove();
+    // Disconnect callbacks fire here: they must not belong to the running effect.
+    runWithOwner(undefined, () => {
+      let next: ChildNode | null;
+      while ((next = this.#start!.nextSibling) && next !== this.#end)
+        next.remove();
+    });
   }
 
   /**
