@@ -1,5 +1,25 @@
 import { Computed, effect, onCleanup, runWithOwner } from "../signals/index.ts";
 
+// One wrapper per handler, so the browser still ignores a handler added twice.
+const wrappers = new WeakMap<EventListenerOrEventListenerObject, EventListener>();
+
+// A synchronous dispatch can happen inside an effect: what the handler
+// builds must not belong to it, or it dies on that effect's next run.
+function wrap(handler: EventListenerOrEventListenerObject): EventListener {
+  let listener = wrappers.get(handler);
+  if (!listener) {
+    listener = function (this: EventTarget, e: Event) {
+      runWithOwner(undefined, () =>
+        typeof handler === "function"
+          ? handler.call(this, e)
+          : handler?.handleEvent(e),
+      );
+    };
+    if (handler) wrappers.set(handler, listener);
+  }
+  return listener;
+}
+
 /**
  * Attaches a type-safe event listener to a target, with automatic cleanup.
  *
@@ -48,15 +68,7 @@ export function on(
   handler: EventListenerOrEventListenerObject,
   options?: AddEventListenerOptions,
 ): () => void {
-  // A synchronous dispatch can happen inside an effect: what the handler
-  // builds must not belong to it, or it dies on that effect's next run.
-  const listener = function (this: EventTarget, e: Event) {
-    runWithOwner(undefined, () =>
-      typeof handler === "function"
-        ? handler.call(this, e)
-        : handler?.handleEvent(e),
-    );
-  };
+  const listener = wrap(handler);
   const listen = (t: EventTarget) => {
     t.addEventListener(type, listener, options);
     const remove = () => t.removeEventListener(type, listener, options);

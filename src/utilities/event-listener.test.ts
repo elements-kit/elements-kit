@@ -7,6 +7,24 @@ afterEach(() => {
 });
 
 describe("createEventListener", () => {
+  it("fires once for the same handler added twice, as the browser does", () => {
+    const el = document.createElement("div");
+    const handler = vi.fn();
+    const object = { handleEvent: vi.fn() };
+    on(el, "click", handler);
+    const stop = on(el, "click", handler);
+    on(el, "click", object as unknown as EventListener);
+    on(el, "click", object as unknown as EventListener);
+
+    el.click();
+    expect(handler).toHaveBeenCalledOnce();
+    expect(object.handleEvent).toHaveBeenCalledOnce();
+
+    stop();
+    el.click();
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
   it("fires the handler when the event is dispatched", () => {
     const el = document.createElement("div");
     document.body.appendChild(el);

@@ -3,7 +3,7 @@ import {
   type Attributes,
   observedAttributes,
 } from "@/attributes.ts";
-import { computed, effect, flush, signal } from "@/signals/index.ts";
+import { computed, effect, flush, signal, untracked } from "@/signals/index.ts";
 import { render } from "@/render.ts";
 import { on } from "@/utilities/event-listener.ts";
 import { HTMLElementBase, isBrowser } from "@/utilities/environment.ts";
@@ -102,6 +102,7 @@ export class XOtpInput extends HTMLElementBase {
   }
   set value(v: string) {
     this.#value(v ?? "");
+    this.#syncForm();
   }
 
   #maxLength = signal(6);
@@ -110,6 +111,7 @@ export class XOtpInput extends HTMLElementBase {
   }
   set maxLength(v: number) {
     this.#maxLength(v);
+    this.#syncForm();
   }
 
   #disabled = signal(false);
@@ -126,6 +128,7 @@ export class XOtpInput extends HTMLElementBase {
   }
   set required(v: boolean) {
     this.#required(v);
+    this.#syncForm();
   }
 
   #pattern = signal<string | null>(null);
@@ -224,14 +227,13 @@ export class XOtpInput extends HTMLElementBase {
       if (label) input.setAttribute("aria-label", label);
     });
 
-    // Push value → input / form value / validity (covers programmatic and
-    // controlled updates as well as edits committed in `#commit`).
+    this.#syncForm();
+    // Push value → input (covers programmatic and controlled updates as well as
+    // edits committed in `#commit`).
     effect(() => {
       const v = this.value;
       if (input.value !== v) input.value = v;
       this.#prevValue = v;
-      this.#internals?.setFormValue(v);
-      this.#updateValidity();
     });
 
     // Drive the cells from one effect. Reading every dependency up front (not
@@ -307,8 +309,8 @@ export class XOtpInput extends HTMLElementBase {
       this.#syncSelection();
       return;
     }
-    this.value = next; // effect syncs input/form/validity + prevValue
-    // Now, so listeners of the events below read the new form value.
+    this.value = next; // effect syncs input + prevValue
+    // Now, so listeners of the events below see the cells filled.
     flush();
     this.#syncSelection();
     this.dispatchEvent(new Event("input", { bubbles: true }));
@@ -358,16 +360,19 @@ export class XOtpInput extends HTMLElementBase {
     this.#selEnd(input.selectionEnd);
   }
 
-  #updateValidity(): void {
+  /** Form value and validity. Not in an effect: a form reads them right after a write. */
+  #syncForm(): void {
     const internals = this.#internals;
     if (!internals) return;
-    const v = this.value;
-    if (this.required && v.length === 0) {
+    const v = untracked(this.#value);
+    const max = untracked(this.#maxLength);
+    internals.setFormValue(v);
+    if (untracked(this.#required) && v.length === 0) {
       internals.setValidity({ valueMissing: true }, "Please fill out this field.");
-    } else if (v.length > 0 && v.length < this.maxLength) {
+    } else if (v.length > 0 && v.length < max) {
       internals.setValidity(
         { tooShort: true },
-        `Please enter all ${this.maxLength} characters.`,
+        `Please enter all ${max} characters.`,
       );
     } else {
       internals.setValidity({});
