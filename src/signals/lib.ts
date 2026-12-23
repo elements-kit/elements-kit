@@ -695,15 +695,21 @@ export function flush(): void {
 /** Runs the effects of one type waiting now; what they queue waits for its turn. */
 function runQueue(type: 0 | 1): void {
 	const effects = queues[type];
+	if (effects.length === 1) {
+		// The usual case: a new array for each flush would cost more than the rest of it.
+		const e = effects[0];
+		refreshOwner(e);
+		// First, not last: its owner may have queued more.
+		effects.length === 1 ? effects.pop() : effects.shift();
+		run(e);
+		return;
+	}
 	queues[type] = [];
 	let i = 0;
 	try {
 		while (i < effects.length) {
 			const e = effects[i];
-			if (e.owner !== undefined && e.flags & (ReactiveFlags.Dirty | ReactiveFlags.Pending)) {
-				// Owners first: one that re-runs disposes this effect, which then must not run.
-				refresh(e.owner);
-			}
+			refreshOwner(e);
 			++i;
 			run(e);
 		}
@@ -712,6 +718,13 @@ function runQueue(type: 0 | 1): void {
 		if (i < effects.length) {
 			queues[type] = effects.slice(i).concat(queues[type]);
 		}
+	}
+}
+
+/** Owners first: one that re-runs disposes this effect, which then must not run. */
+function refreshOwner(e: EffectNode): void {
+	if (e.owner !== undefined && e.flags & (ReactiveFlags.Dirty | ReactiveFlags.Pending)) {
+		refresh(e.owner);
 	}
 }
 
