@@ -6,7 +6,7 @@ import {
   trigger,
   untracked,
 } from "@/signals";
-import { disposeElement } from "@/jsx-runtime/element";
+import { childrenAdded } from "@/jsx-runtime/select";
 import type { MaybeReactiveProps } from "./jsx-runtime/infer";
 import { type Key, type KeyFn, mapRows } from "./map-rows";
 
@@ -121,12 +121,11 @@ export class For<T = unknown> {
       if (!parent) return;
       // Connect and disconnect callbacks fire here: they must not belong to this effect.
       runWithOwner(undefined, () => place(parent, shown, next, end));
+      childrenAdded(parent);
       shown = next;
     });
     // Later rows are always built: the server's nodes are used up.
     claim = claimed = undefined;
-    // Leaves the DOM alone: whatever tears the list down removes it.
-    onCleanup(() => shown.forEach(disposeRange));
   }
 }
 
@@ -137,24 +136,37 @@ function place(parent: Node, shown: RowRange[], next: RowRange[], end: Node): vo
   const kept = new Set(next);
   for (const row of shown) {
     if (kept.has(row)) continue;
-    disposeRange(row);
     for (const node of rangeNodes(row)) node.remove();
   }
-  // Last to first: a row already followed by the right node stays.
+  // Last to first: a row already followed by the right node stays. New rows next
+  // to each other go in together, in order.
   let before = end;
+  let built: Node | undefined;
+  const insertBuilt = () => {
+    if (!built) return;
+    const first = built.firstChild!;
+    parent.insertBefore(built, before);
+    before = first;
+    built = undefined;
+  };
   for (let i = next.length - 1; i >= 0; i--) {
     const row = next[i];
-    if (row.end.nextSibling !== before) {
+    const from = row.start.parentNode!;
+    if (from !== parent) {
       // A new row is still in the fragment it was built in.
-      let range = row.start.parentNode!;
-      if (range === parent) {
-        range = document.createDocumentFragment();
-        for (const node of rangeNodes(row)) range.appendChild(node);
-      }
+      if (built) built.insertBefore(from, built.firstChild);
+      else built = from;
+      continue;
+    }
+    insertBuilt();
+    if (row.end.nextSibling !== before) {
+      const range = document.createDocumentFragment();
+      for (const node of rangeNodes(row)) range.appendChild(node);
       parent.insertBefore(range, before);
     }
     before = row.start;
   }
+  insertBuilt();
 }
 
 function createRange(
@@ -167,12 +179,6 @@ function createRange(
   if (content) fragment.appendChild(content);
   fragment.appendChild(document.createComment(end));
   return fragment;
-}
-
-/** Disposes elements made with no owner; the row's scope has the rest. */
-function disposeRange(range: RowRange): void {
-  for (const node of rangeNodes(range))
-    if (node instanceof Element) disposeElement(node);
 }
 
 // A walk, not a DOM Range: its work grows with the number of rows.

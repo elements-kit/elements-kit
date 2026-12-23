@@ -602,6 +602,39 @@ describe("event handlers", () => {
     // Old handler detached — not called again.
     expect(first).toHaveBeenCalledTimes(1);
   });
+
+  it("a computed handler reads the current value on each click", () => {
+    const name = signal("Ann");
+    const seen: string[] = [];
+    const btn = createElement("button", {
+      "on:click": computed(() => () => seen.push(name())),
+    }) as HTMLButtonElement;
+    expect(seen).toEqual([]);
+
+    btn.click();
+    name("Bob");
+    flush();
+    expect(seen).toEqual(["Ann"]);
+
+    btn.click();
+    expect(seen).toEqual(["Ann", "Bob"]);
+  });
+
+  it("a computed that picks another handler swaps it at the flush", () => {
+    const editing = signal(false);
+    const seen: string[] = [];
+    const edit = () => seen.push("edit");
+    const save = () => seen.push("save");
+    const btn = createElement("button", {
+      "on:click": computed(() => (editing() ? save : edit)),
+    }) as HTMLButtonElement;
+
+    editing(true);
+    btn.click();
+    flush();
+    btn.click();
+    expect(seen).toEqual(["edit", "save"]);
+  });
 });
 
 // ---------------------------------------------------------------------------

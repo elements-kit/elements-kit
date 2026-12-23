@@ -69,6 +69,8 @@ class Clock extends HTMLElement {
 
 <Callout type="warn" title="Effects must live inside the render callback">
 Put every `effect` and `onCleanup` **inside** the `render` callback. Anything created outside — in the constructor, a field initializer, or `attributeChangedCallback` — has no owning scope and will not stop when the element disconnects. The same rule applies to effects started from a timer or event handler: create them inside the `render` callback, not on first event. A `computed` created outside any scope is fine — it's lazy and disposes itself when it has no subscribers. One created inside a scope belongs to it and stops updating when the scope ends, so don't hand it to code that outlives the scope.
+
+The same goes for elements: one made on a click, in a timer or after an `await` has no owner. Slots, `<For>` and `render` only show and hide it, so it runs until you call `element[Symbol.dispose]()`, which also stops the elements inside it.
 </Callout>
 
 `render` runs `setup` inside an `effectScope` detached from any enclosing effect — re-running an outer effect won't tear your scope down; only calling the returned `unmount` will. To detach a scope of your own, create it with `runWithOwner(undefined, …)` — see [Owners](/signals#owners). `untracked` does not detach.

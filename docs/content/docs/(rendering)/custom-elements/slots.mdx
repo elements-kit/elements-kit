@@ -226,6 +226,15 @@ const title = signal("Initial Title");
 title("Updated Title");
 ```
 
+A slot only shows and hides. An element made inside the function stops when the function runs again; one made in a component stops with the component. An element made on a click, in a timer or after an `await` has no owner, so it runs until you stop it with `element[Symbol.dispose]()`. Keep a value in the signal instead, and make the element in the slot:
+
+```tsx
+const open = signal(false);
+
+<button on:click={() => open(true)}>Open</button>
+<div>{() => (open() ? <Page /> : null)}</div>
+```
+
 ---
 
 ## Comparison

@@ -93,6 +93,22 @@ Children accept `Signal<T>`, `Computed<T>`, or a plain `() => T` thunk. Attribut
 <input placeholder={hint} maxLength={computed(() => limit())} />
 ```
 
+### `value` on a select
+
+A `<select>` follows its `value`, even when the options come later. With `multiple`, pass an array:
+
+```tsx
+<select value={country}>
+  <For each={countries} by={(c) => c}>
+    {(c) => <option value={c()}>{c()}</option>}
+  </For>
+</select>
+
+<select multiple value={["a", "c"]}>…</select>
+```
+
+A value that matches no option, `null` or `undefined` selects nothing. Leave `value` out to start on the first option.
+
 ```tsx magic-move
 // Static prop — set once, no tracking
 const el = <input placeholder="Search…" />;

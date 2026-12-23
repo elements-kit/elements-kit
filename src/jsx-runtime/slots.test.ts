@@ -123,7 +123,7 @@ describe("@slot — direct property assignment", () => {
     expect(host.querySelector("h1")).toBeNull();
   });
 
-  it("replaced slot content is disposed", () => {
+  it("replaced slot content runs until it is stopped", () => {
     const spy = vi.fn();
     const s = signal(0);
 
@@ -144,7 +144,12 @@ describe("@slot — direct property assignment", () => {
     card.header = document.createElement("i");
     s(1);
     flush();
-    expect(spy).not.toHaveBeenCalled();
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    (child as unknown as Disposable)[Symbol.dispose]();
+    s(2);
+    flush();
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -125,6 +125,7 @@ export default defineConfig({
             "src/ui/group/*.browser.test.ts",
             "src/ui/button/*.browser.test.ts",
             "src/ui/overlay/place.browser.test.ts",
+            "src/jsx-runtime/select.browser.test.ts",
           ],
           browser: {
             enabled: true,

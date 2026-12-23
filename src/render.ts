@@ -25,10 +25,7 @@ export function render(
   // Connect callbacks fire here: they must not belong to the caller's effect.
   if (result) runWithOwner(undefined, () => target.appendChild(result));
   return () => {
-    if (result) {
-      (result as unknown as Partial<Disposable>)[Symbol.dispose]?.();
-      (result as ChildNode).remove?.();
-    }
+    (result as ChildNode | null | undefined)?.remove?.();
     stop();
   };
 }

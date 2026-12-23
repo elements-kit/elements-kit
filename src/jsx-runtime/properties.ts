@@ -1,5 +1,7 @@
-import { effect, getOwner, isReactive, runWithOwner } from "../signals";
+import { effect, isReactive } from "../signals";
 import { on } from "../utilities/event-listener.ts";
+import { setSelectValue } from "./select";
+import { inSetter } from "./setter";
 import {
   ChildProperties,
   Properties,
@@ -104,7 +106,6 @@ export function applyProps(
   // that `class:*` and `style:*` add to, which is the order the server emits.
   const base = (k: string) => (k === "class" || k === "style" ? 0 : 1);
   entries.sort((a, b) => base(a[0]) - base(b[0]));
-  const owner = getOwner();
   for (const [key, value] of entries) {
     // ─ Children
     if (isChildrenProperty(node, key)) {
@@ -129,11 +130,10 @@ export function applyProps(
     }
 
     if (isReactive(value)) {
-      // The setter runs under the element's owner: what it builds lives with
-      // the element, not until the next change.
+      // What the setter starts ends at the next change; elements it builds don't.
       effect(() => {
         const next = value();
-        runWithOwner(owner, () => setProp(node, key, next));
+        inSetter(() => setProp(node, key, next));
       });
       continue;
     }
@@ -143,6 +143,14 @@ export function applyProps(
 }
 
 function setProp(node: PropsTarget, key: string, value: unknown): void {
+  if (
+    (key === "value" || key === "prop:value") &&
+    node instanceof HTMLSelectElement
+  ) {
+    setSelectValue(node, value);
+    return;
+  }
+
   // ─ Namespaced keys ────────────────────────────────────────────────────────
   const colonIdx = key.indexOf(":");
   if (colonIdx > -1) {

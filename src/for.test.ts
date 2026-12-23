@@ -329,6 +329,43 @@ describe("For", () => {
       expect(texts(container)).toEqual(["0b", "1a"]);
     });
 
+    it("new rows go in at their places, in order, between kept and moved ones", () => {
+      const src = signal([1, 2, 3]);
+      const connected: string[] = [];
+      class XOrder extends HTMLElement {
+        connectedCallback() {
+          connected.push(this.textContent!);
+        }
+      }
+      customElements.define("x-for-order", XOrder);
+      const parent = document.body.appendChild(document.createElement("div"));
+      const view = new For<number>();
+      (view as { each: unknown }).each = src;
+      view.by = (n) => n;
+      view.children = (n) => {
+        const el = document.createElement("x-for-order");
+        el.textContent = String(n());
+        return el;
+      };
+      parent.append(view.render());
+      const shown = () => [...parent.children].map((el) => Number(el.textContent));
+      const [one, two, three] = parent.children;
+      connected.length = 0;
+      src([4, 5, 1, 6, 7, 2, 3, 8]);
+      flush();
+      expect(shown()).toEqual([4, 5, 1, 6, 7, 2, 3, 8]);
+      expect([parent.children[2], parent.children[5], parent.children[6]]).toEqual([one, two, three]);
+      expect(connected.sort()).toEqual(["4", "5", "6", "7", "8"]);
+      src([3, 9, 10, 1]);
+      flush();
+      expect(shown()).toEqual([3, 9, 10, 1]);
+      connected.length = 0;
+      src([11, 12, 13]);
+      flush();
+      expect(connected).toEqual(["11", "12", "13"]);
+      parent.remove();
+    });
+
     it("without `by`, removing the first item shows the others", () => {
       const { src, container } = list();
       src(src().slice(1));

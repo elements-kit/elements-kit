@@ -132,7 +132,7 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 - `Slot` reserves a DOM region with two comment-node markers. No wrapper element.
 - `slot.get(...content)` mounts the markers and returns the region as a fragment (optional default content); `slot.current()` extracts and returns the current content; `slot.set(...content)` replaces it; `slot.clear()` removes it. Content follows native `append()` semantics (`Node` or string).
 - Content passed to `set()` before mount is buffered and flushed on the first `get()`.
-- `clear()` disposes reactive children (their `Symbol.dispose`) before removing them.
+- Removed content isn't disposed and can be shown again: its owner ends it, or `Symbol.dispose` when it has none.
 - The `@slot()` field decorator exposes a `Slot` as a plain property: reading places the region, assigning fills it (`null` clears). For imperative/vanilla consumers filling a custom element's slots from outside elements-kit JSX.
 
 ### 5e. Attribute reflection
@@ -146,7 +146,7 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 1. Helpers that allocate a resource register teardown via `onCleanup` (works inside `effect` / `effectScope` / `computed`).
 2. Helpers returning composite objects implement `[Symbol.dispose]` for explicit / `using` teardown. Helpers returning raw `Signal<T>` / `Computed<T>` rely **only** on `onCleanup` — core reactive types must not carry `Symbol.dispose`.
 3. When no enclosing `effectScope` exists, the caller owns cleanup via the `effectScope` disposer or by explicitly disposing the `Disposable`.
-4. **An element belongs to the owner running when it was created**, not to its DOM position: moving it between slots never disposes it. Event handlers, and the inserts done by `render`, `Slot` and `For`, run with no owner, so what a handler or a `connectedCallback` builds is not tied to an effect that happened to be running. `For` rows belong to the owner of the list.
+4. **An element belongs to the owner running when it was created**, not to its DOM position: moving it between slots never disposes it. The inserts done by `render`, `Slot` and `For` run with no owner, so what a `connectedCallback` builds is not tied to an effect that happened to be running. An event handler gets no special treatment: it has no owner when a user triggers the event, and the effect's when an effect dispatches it. `For` rows belong to the owner of the list. When JSX sets a property from a signal, what the setter creates belongs to that property's effect and ends at the next change; an element created directly in the setter gets no owner, so a setter can build it once and keep it. The setter's reads aren't tracked.
 5. **Disposal order is LIFO, depth-first reverse.** When an effect or scope tears down, its child effects and scopes dispose **before** the parent's own `onCleanup` callbacks fire, and siblings dispose in **reverse creation order**. The same order applies on effect re-run: previous-run cleanups fire deepest-first, then the body re-executes. Helpers can rely on this when ordering resource release (a child observing a resource its parent owns can safely use the parent's state in its cleanup).
 
 ### 6a. Scope contract at element boundaries
@@ -155,7 +155,7 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 
 | Boundary | Auto-scoped? | Disposed when |
 |----------|--------------|---------------|
-| Function component body (`(props) => <el/>`) | ✓ — inside `createElement` | The owner that created it is disposed or re-runs. Created with no owner (module top level, event handler, timer): the element carries `Symbol.dispose`, and `disposeElement` or whoever drops it ends it. On an owned element `disposeElement` does nothing. |
+| Function component body (`(props) => <el/>`) | ✓ — inside `createElement` | The owner that created it is disposed or re-runs. `Symbol.dispose` or `disposeElement` ends it sooner. Created with no owner (module top level, event handler, timer), it runs until then, or until the element it was made into a child of ends. `Slot`, `For` and `render` never end it. |
 | Intrinsic / class element (`<div/>`, `<MyClass/>`) | ✓ — inside `createElement` | Same as above. |
 | Fragment (`<>...</>`) | ✓ — via the surrounding `createElement` call the JSX transform emits | The fragment's disposables fire through the enclosing scope. |
 | Per-child and reactive-child slots (e.g. `{() => signal()}`) | ✓ — each slot owns a scope | The slot is replaced or its parent is disposed. |

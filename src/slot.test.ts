@@ -165,20 +165,23 @@ describe("Slot — get()", () => {
   });
 });
 
-describe("Slot — disposal of dropped content", () => {
-  it("disposes a no-owner element when it's replaced", () => {
+describe("Slot — replaced content keeps running", () => {
+  it("doesn't stop an element with no owner; you do", () => {
     const x = signal(0);
     const s = new Slot();
     const host = document.createElement("div");
     host.appendChild(s.get());
-    // Built at top level: no owner, so the slot that drops it disposes it.
     const el = createElement("span", { children: () => x() }) as Element;
     s.set(el);
     x(1); flush();
     expect(el.textContent).toBe("1");
     s.set(document.createTextNode("other"));
     x(2); flush();
-    expect(el.textContent).not.toBe("2");
+    s.set(el);
+    expect(host.textContent).toBe("2");
+    (el as unknown as Disposable)[Symbol.dispose]();
+    x(3); flush();
+    expect(el.textContent).not.toBe("3");
   });
 
   it("doesn't dispose an owned element; its owner does", () => {

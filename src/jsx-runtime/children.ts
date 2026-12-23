@@ -1,7 +1,8 @@
 import { effect, onCleanup } from "../signals";
 import { Slot } from "../slot";
-import type { Disposer } from "./dispose";
+import { type Disposer, OWNER, type Owned } from "./dispose";
 import { PropsTarget } from "./properties";
+import { childrenAdded } from "./select";
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // Child Types
@@ -73,6 +74,7 @@ export function applyChildren(
     (node instanceof Element || node instanceof DocumentFragment)
   ) {
     mountChildren(node as Element | DocumentFragment, value);
+    childrenAdded(node);
   }
 }
 
@@ -150,6 +152,12 @@ function classifyStatic(list: readonly Children[]): StaticKind {
     : kind;
 }
 
+/** Stops a child nobody owns, with its parent. An owned one ends with its owner. */
+function unownedDispose(child: Node): Disposer | undefined {
+  const { [OWNER]: owner, [Symbol.dispose]: dispose } = child as Owned;
+  return owner ? undefined : dispose?.bind(child);
+}
+
 function mountStatic(
   el: Element | DocumentFragment,
   list: readonly Children[],
@@ -163,7 +171,7 @@ function mountStatic(
     for (const c of list) {
       if (c == null || c === false || c === true) continue;
       const node = c as Node;
-      const dispose = (node as unknown as Partial<Disposable>)[Symbol.dispose];
+      const dispose = unownedDispose(node);
       if (dispose) (disposers ??= []).push(dispose);
       buffer.appendChild(node);
     }
@@ -178,7 +186,7 @@ function mountStatic(
     for (const c of list) {
       if (c == null || c === false || c === true) continue;
       if (c instanceof Node) {
-        const dispose = (c as unknown as Partial<Disposable>)[Symbol.dispose];
+        const dispose = unownedDispose(c);
         if (dispose) (disposers ??= []).push(dispose);
         buffer.appendChild(c);
       } else {
@@ -218,9 +226,8 @@ export function mountChild(
     return;
   }
   const node = resolveChild(child as any);
-  // Extract Symbol.dispose before appendChild — DocumentFragment children are
-  // transferred on append, but the JS object and its dispose fn persist.
-  const dispose = (node as unknown as Partial<Disposable>)[Symbol.dispose];
+  // Taken before appendChild, which empties a fragment.
+  const dispose = unownedDispose(node);
   el.appendChild(node);
   if (dispose) onCleanup(dispose);
 }

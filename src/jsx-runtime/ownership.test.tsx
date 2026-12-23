@@ -11,6 +11,7 @@ import {
   type Signal,
 } from "../signals";
 import { For } from "../for";
+import { render } from "../render";
 import { on } from "../utilities/event-listener";
 import { createElement, disposeElement } from "./element";
 
@@ -51,6 +52,89 @@ describe("ownership — element lifetime follows its creating scope", () => {
     count(9);
     flush();
     expect(header.textContent).not.toBe("9");
+  });
+
+  it("an owned element can be stopped by hand, but hiding it doesn't stop it", () => {
+    const name = signal("Ann");
+    const shown = signal(true);
+    let panel!: HTMLElement;
+    function App() {
+      panel = (<b>{name}</b>) as HTMLElement;
+      // In a wrapper too: the wrapper ends, the panel doesn't.
+      return <div>{() => (shown() ? <p>{panel}</p> : null)}</div>;
+    }
+    const app = (<App />) as HTMLElement;
+
+    shown(false);
+    flush();
+    name("Bob");
+    shown(true);
+    flush();
+    expect(app.textContent).toBe("Bob");
+
+    (panel as unknown as Disposable)[Symbol.dispose]();
+    name("Cat");
+    flush();
+    expect(app.textContent).not.toContain("Cat");
+    expect(() => disposeElement(app)).not.toThrow();
+  });
+
+  it("a For row's element made by the component survives leaving the list", () => {
+    const name = signal("Ann");
+    const items = signal([1]);
+    let panel!: HTMLElement;
+    function App() {
+      panel = (<b>{name}</b>) as HTMLElement;
+      return (
+        <div>
+          <For each={items} by={(n: number) => n}>{() => panel}</For>
+        </div>
+      );
+    }
+    const app = (<App />) as HTMLElement;
+    items([]);
+    flush();
+    name("Bob");
+    items([1]);
+    flush();
+    expect(app.textContent).toBe("Bob");
+    disposeElement(app);
+  });
+
+  it("a For row and render don't stop an element nobody owns", () => {
+    const name = signal("Ann");
+    const items = signal([1]);
+    const panel = (<b>{name}</b>) as HTMLElement; // made with nothing running
+    const target = document.createElement("div");
+    const list = () => (
+      <For each={items} by={(n: number) => n}>{() => panel}</For>
+    );
+    const unmountList = render(target, () => list() as Node);
+    items([]);
+    flush();
+    name("Bob");
+    items([1]);
+    flush();
+    expect(target.textContent).toBe("Bob");
+    unmountList();
+
+    const unmount = render(target, () => panel);
+    unmount();
+    name("Cat");
+    flush();
+    expect(panel.textContent).toBe("Cat");
+    disposeElement(panel);
+  });
+
+  it("stopping an element stops the ones inside it that nobody owns", () => {
+    let ended = 0;
+    function Page() {
+      onCleanup(() => ended++);
+      return <i>page</i>;
+    }
+    const box = (<div><p><Page /></p></div>) as HTMLElement;
+    disposeElement(box);
+    expect(ended).toBe(1);
   });
 
   it("a node built inside a thunk is disposed when the thunk re-runs", () => {
@@ -356,7 +440,7 @@ describe("ownership — callbacks the DOM runs synchronously", () => {
 });
 
 describe("ownership — reactive props", () => {
-  it("what a prop setter builds lives with the element, not until the next change", () => {
+  it("an element a prop setter builds once keeps updating after the next change", () => {
     class XBuild extends HTMLElement {
       #built?: Element;
       set val(_n: number) {
@@ -373,9 +457,70 @@ describe("ownership — reactive props", () => {
     flush();
     expect(el.textContent).toBe("b");
     disposeElement(el);
+  });
+
+  /** An element whose `val` setter runs `setter`, and a way to end it. */
+  function withSetter(tag: string, val: unknown, setter: (v: any) => void) {
+    class XSetter extends HTMLElement {
+      set val(v: unknown) {
+        setter(v);
+      }
+    }
+    customElements.define(tag, XSetter);
+    return effectScope(() => {
+      createElement(tag as "div", { "prop:val": val });
+    });
+  }
+
+  it("effects and listeners from a prop setter end at the next change", () => {
+    const text = signal("a");
+    const clicked: string[] = [];
+    const seen: string[] = [];
+    const [one, two] = ["1", "2"].map((id) => Object.assign(document.createElement("i"), { id }));
+    const target = signal(one);
+    const stop = withSetter("x-own-replace", target, (el: Element) => {
+      on(el, "click", () => clicked.push(el.id));
+      effect(() => void seen.push(el.id + text()));
+    });
+    target(two);
+    flush();
+    one.click();
+    two.click();
+    expect(clicked).toEqual(["2"]);
+    seen.length = 0;
+    text("b");
+    flush();
+    expect(seen).toEqual(["2b"]);
+    stop();
+    two.click();
     text("c");
     flush();
-    expect(el.textContent).not.toBe("c");
+    expect(clicked).toEqual(["2"]);
+    expect(seen).toEqual(["2b"]);
+  });
+
+  it("a prop setter's effects end with the element's owner when the value is static", () => {
+    const text = signal("a");
+    const seen: string[] = [];
+    const stop = withSetter("x-own-static", 1, () => {
+      effect(() => void seen.push(text()));
+    });
+    text("b");
+    flush();
+    stop();
+    text("c");
+    flush();
+    expect(seen).toEqual(["a", "b"]);
+  });
+
+  it("a prop setter's reads are not tracked", () => {
+    const val = signal("a");
+    const list = signal<string[]>([]);
+    const stop = withSetter("x-own-reads", val, (v: string) => list([...list(), v]));
+    val("b");
+    flush();
+    expect(list()).toEqual(["a", "b"]);
+    stop();
   });
 });
 

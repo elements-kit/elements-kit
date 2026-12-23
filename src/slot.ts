@@ -1,4 +1,5 @@
 import "./polyfill";
+import { childrenAdded } from "./jsx-runtime/select";
 import { runWithOwner } from "./signals";
 
 /**
@@ -49,18 +50,9 @@ export class Slot {
     return fragment;
   }
 
-  /** Dispose reactive children and remove all content between the markers. */
+  /** Removes all content between the markers. It isn't stopped: its owner does that. */
   clear() {
     if (!this.#start || !this.#end) return;
-    let node: ChildNode | null = this.#start.nextSibling;
-    while (node && node !== this.#end) {
-      // Save nextSibling before dispose — if dispose removes the node from DOM
-      // the sibling pointer would be lost.
-      const next = node.nextSibling;
-      if (node instanceof Element)
-        (node as unknown as Disposable)[Symbol.dispose]?.();
-      node = next;
-    }
     // A loop, not a Range: deleting a Range can scan every node in the parent.
     if (this.#start.parentNode !== this.#end.parentNode) return;
     // Disconnect callbacks fire here: they must not belong to the running effect.
@@ -91,6 +83,7 @@ export class Slot {
     this.clear();
     // Connect callbacks fire here: they must not belong to the running effect.
     runWithOwner(undefined, () => parent.insertBefore(content, this.#end!));
+    childrenAdded(parent);
     this.#pending = undefined;
   }
 

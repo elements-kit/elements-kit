@@ -290,6 +290,26 @@ Create `effect` and `onCleanup` **inside** the `render` callback — not in the 
 
 `render` works the same way at the app root too — pass `document.getElementById("app")!` as the target. See [Scopes & cleanup](/scopes/) for the full lifetime contract.
 
+### In a property setter
+
+When JSX sets a property from a signal, the effects and `onCleanup` callbacks the setter creates end the next time the property changes:
+
+```ts
+import { effect } from "elements-kit/signals";
+
+class UserCard extends HTMLElement {
+  set user(user: User) {
+    effect(() => {
+      this.title = user.name(); // stops when `user` changes
+    });
+  }
+}
+```
+
+An element the setter creates is different: it keeps updating, so the setter can build it once and keep it. It isn't stopped with the custom element either. If it reads a signal that outlives the custom element, call the element's `[Symbol.dispose]()` in `disconnectedCallback`.
+
+When you set the property yourself, outside any effect or scope, nothing ends for you.
+
 ---
 
 ## Constructor vs `connectedCallback`
