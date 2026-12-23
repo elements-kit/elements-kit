@@ -300,4 +300,72 @@ describe("hydrate edges — For rows that differ from the server", () => {
     flush();
     expect(container.textContent).toBe("ca");
   });
+
+  it("drops the rows the client doesn't have and keeps the others", async () => {
+    const list = signal(["a", "b"]);
+    const app = () => (
+      <ul>
+        <For each={list} by={(x) => x}>
+          {(x) => <li>{x}</li>}
+        </For>
+      </ul>
+    );
+    const container = await serve(app);
+    const [a] = container.querySelectorAll("li");
+    list(["a"]);
+
+    hydrate(container, app);
+    expect([...container.querySelectorAll("li")]).toEqual([a]);
+
+    list(["b", "a"]);
+    flush();
+    expect(container.textContent).toBe("ba");
+    expect(container.querySelectorAll("li")[1]).toBe(a);
+  });
+
+  it("builds a row that was empty on the server inside its own markers", async () => {
+    const list = signal(["a", "b"]);
+    let shown = false;
+    const app = () => (
+      <ul>
+        <For each={list} by={(x) => x}>
+          {(x) => (shown ? <li>{x}</li> : null)}
+        </For>
+      </ul>
+    );
+    const container = await serve(app);
+    shown = true;
+
+    hydrate(container, app);
+    expect(container.textContent).toBe("ab");
+
+    list(["b", "c"]);
+    flush();
+    expect(container.textContent).toBe("bc");
+  });
+
+  it("adopts a list directly inside a row, with the same keys", async () => {
+    const list = signal([
+      ["a", "b"],
+      ["c", "d"],
+    ]);
+    const app = () => (
+      <ul>
+        <For each={list}>
+          {(row) => <For each={row}>{(x) => <li>{x}</li>}</For>}
+        </For>
+      </ul>
+    );
+    const container = await serve(app);
+    const before = [...container.querySelectorAll("li")];
+    const onMismatch = vi.fn();
+
+    hydrate(container, app, { onMismatch });
+    expect(onMismatch).not.toHaveBeenCalled();
+    expect([...container.querySelectorAll("li")]).toEqual(before);
+
+    list([["a", "x"]]);
+    flush();
+    expect(container.textContent).toBe("ax");
+  });
 });

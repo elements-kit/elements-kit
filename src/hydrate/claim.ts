@@ -118,6 +118,8 @@ function withClaimRenderer<T>(fn: () => T): T {
 interface Cursor {
   node: ChildNode | null;
   parent: Node;
+  /** The marker closing the region walked, which must stay. */
+  end?: Node;
 }
 
 /** Claim `container`'s existing children against the evaluated tree. */
@@ -398,14 +400,14 @@ function claimFor(cur: Cursor, v: ForVNode, om?: OnMismatch): void {
       stale.remove();
     }
   };
-  inst.follow(range.end, (key, view) => {
+  const claimRow = (key: string | number, view: () => unknown) => {
     drop(false);
     // Encoded like the server's markers.
     const name = encodeURIComponent(String(key));
     const start = node as Comment;
     const end =
       start !== range.end && start.data === `[${name}]`
-        ? findEntryEnd(start, range.end, name)
+        ? findRowEnd(start, range.end, name)
         : null;
     // Not the row the server sent: the rest is built fresh.
     if (!end) {
@@ -414,13 +416,13 @@ function claimFor(cur: Cursor, v: ForVNode, om?: OnMismatch): void {
     }
     node = end.nextSibling;
     walkList(
-      { node: start.nextSibling, parent: start.parentNode! },
+      { node: start.nextSibling, parent: start.parentNode!, end },
       withClaimRenderer(view),
       om,
     );
     return { start, end };
-  });
-  drop(true);
+  };
+  inst.follow(range.end, claimRow, () => drop(true));
 }
 
 function isRowStart(node: Node): boolean {
@@ -430,18 +432,19 @@ function isRowStart(node: Node): boolean {
   );
 }
 
-function findEntryEnd(
+// A list directly inside the row can use the same key: its markers nest.
+function findRowEnd(
   start: Comment,
   boundary: Comment,
   key: string,
 ): Comment | null {
-  let node: ChildNode | null = start.nextSibling;
+  let depth = 0;
+  let node: ChildNode | null = start;
   while (node && node !== boundary) {
-    if (
-      node.nodeType === Node.COMMENT_NODE &&
-      (node as Comment).data === `[/${key}]`
-    ) {
-      return node as Comment;
+    if (node.nodeType === Node.COMMENT_NODE) {
+      const data = (node as Comment).data;
+      if (data === `[${key}]`) depth++;
+      else if (data === `[/${key}]` && --depth === 0) return node as Comment;
     }
     node = node.nextSibling;
   }
@@ -460,7 +463,7 @@ function fallback(
   const stale = cur.node;
   const fresh = build();
   cur.parent.insertBefore(fresh, stale);
-  if (stale) {
+  if (stale && stale !== cur.end) {
     cur.node = stale.nextSibling;
     cur.parent.removeChild(stale);
   }

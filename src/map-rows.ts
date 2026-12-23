@@ -55,7 +55,8 @@ export function mapRows<T, R>(
     const made: Row<T, R>[] = [];
     let next: Row<T, R>[];
     try {
-      next = items.map((item, i) => {
+      // Not `items.map`: it skips holes, as in `Array(3)`.
+      next = Array.from(items, (item, i) => {
         const key = by(item, i);
         let row = old.get(key);
         if (!row) made.push((row = create(key, item, i)));

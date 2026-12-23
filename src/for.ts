@@ -98,22 +98,25 @@ export class For<T = unknown> {
   /**
    * @internal Shows the list before `end`, now and on every change of `each`,
    * until the owner is disposed. `claim` gives the server-rendered row for a
-   * key during the first pass, or nothing when the row must be built.
+   * key during the first pass, or nothing when the row must be built; then
+   * `claimed` runs, before any row is placed.
    */
   follow(
     end: Comment,
     claim?: (key: Key, view: () => unknown) => RowRange | undefined,
+    claimed?: () => void,
   ): void {
     const rows = mapRows<T, RowRange>((item, index, key) => {
       const view = () => this.children(item, index);
-      const claimed = claim?.(key, view);
-      if (claimed) return claimed;
+      const adopted = claim?.(key, view);
+      if (adopted) return adopted;
       const range = createRange(`[${key}]`, `[/${key}]`, view());
       return { start: range.firstChild!, end: range.lastChild! };
     });
     let shown: RowRange[] = [];
     effect(() => {
       const next = rows(this.each, this.by);
+      claimed?.();
       const parent = end.parentNode;
       if (!parent) return;
       // Connect and disconnect callbacks fire here: they must not belong to this effect.
@@ -121,7 +124,7 @@ export class For<T = unknown> {
       shown = next;
     });
     // Later rows are always built: the server's nodes are used up.
-    claim = undefined;
+    claim = claimed = undefined;
     // Leaves the DOM alone: whatever tears the list down removes it.
     onCleanup(() => shown.forEach(disposeRange));
   }

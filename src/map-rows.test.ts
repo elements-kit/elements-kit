@@ -51,4 +51,13 @@ describe("mapRows", () => {
     expect(log.filter((l) => l === "-a")).toHaveLength(2);
     stop();
   });
+
+  it("makes a row for each hole in the array", () => {
+    let map!: ReturnType<typeof mapRows<unknown, number>>;
+    const stop = effectScope(() => {
+      map = mapRows<unknown, number>((_, index) => index());
+    });
+    expect(map(Array(3), (_, i) => i)).toEqual([0, 1, 2]);
+    stop();
+  });
 });
