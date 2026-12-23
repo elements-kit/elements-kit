@@ -23,14 +23,22 @@ describe("watch", () => {
     expect(seen).toEqual([4, 6]);
   });
 
-  it("tells inside a batch", () => {
-    const a = signal(1);
-    const tell = vi.fn();
-    watch(a, tell);
+  it("tells once when the outermost batch ends, and never sees it half done", () => {
+    const items = signal(["a", "b"]);
+    const at = signal(1);
+    const read = vi.fn(() => items()[at()].toUpperCase());
+    const item = computed(read);
+    const tell = vi.fn(() => item());
+    watch(item, tell);
+    read.mockClear();
     batch(() => {
-      a(2);
-      expect(tell).toHaveBeenCalledOnce();
+      batch(() => items(["z"]));
+      at(0);
+      expect(tell).not.toHaveBeenCalled();
     });
+    expect(tell).toHaveBeenCalledOnce();
+    expect(tell).toHaveReturnedWith("Z");
+    expect(read).toHaveBeenCalledOnce();
   });
 
   it("tells inside an effect, which neither tracks nor owns what it does", () => {

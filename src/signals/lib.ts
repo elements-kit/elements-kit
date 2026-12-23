@@ -179,9 +179,8 @@ export function startBatch() {
 }
 
 export function endBatch() {
-	if (!--batchDepth && (parked || queues[EFFECT].length || queues[POST].length)) {
-		schedule();
-	}
+	--batchDepth;
+	changed();
 }
 
 export function signal<T>(): {
@@ -757,7 +756,7 @@ export function onFlush(fn: () => void): void {
 }
 
 /**
- * Calls `tell` at the end of each write that reaches `source`, also in a batch or an effect.
+ * Calls `tell` at the end of each write that reaches `source`, also in an effect. In a batch: once, when it ends.
  * For a host that must hear of a change at once; it should only ask for the new value.
  */
 export function watch(source: () => unknown, tell: () => void): () => void {
@@ -788,11 +787,12 @@ function follow(w: WatchNode): void {
 	purgeDeps(w);
 }
 
-/** After a write: effects wait for the flush, watches are told now. */
+/** After a write or a batch: effects wait for the flush, watches are told now. */
 function changed(): void {
-	if (!batchDepth) {
-		schedule();
+	if (batchDepth) {
+		return;
 	}
+	schedule();
 	while (reached.length) {
 		const w = reached.shift()!;
 		// No deps: stopped meanwhile.
