@@ -4,7 +4,7 @@ import "./index.ts";
 import type { XOtpInput } from "./otp-input.ts";
 import type { XOtpSlot } from "./otp-slot.ts";
 import type { JSX } from "@/jsx-runtime/index.ts";
-import { flush } from "@/signals";
+import { effect, flush, signal } from "@/signals";
 
 // happy-dom has no form-associated-custom-element support (no `attachInternals`,
 // and the element isn't placed in `form.elements`). So form participation,
@@ -107,6 +107,40 @@ describe("x-otp-input", () => {
     type(input, "1234");
     expect(onComplete).toHaveBeenCalledTimes(1);
     expect(onComplete).toHaveBeenCalledWith("1234");
+  });
+
+  it("shows listeners the filled cells and the active one", () => {
+    const { root, input } = mount({ maxlength: "3" }, 3);
+    input.focus();
+    const seen: unknown[] = [];
+    for (const name of ["input", "change", "complete"])
+      root.addEventListener(name, () => {
+        const active = root.querySelector("[data-active]");
+        seen.push([name, slots(root).join(""), active?.getAttribute("index")]);
+      });
+    type(input, "1");
+    type(input, "123");
+    expect(seen).toEqual([
+      ["input", "1", "1"],
+      ["change", "1", "1"],
+      ["input", "123", "2"],
+      ["change", "123", "2"],
+      ["complete", "123", "2"],
+    ]);
+  });
+
+  it("fires its events whatever other effects are waiting", () => {
+    const { root, input } = mount({ maxlength: "1" }, 1);
+    const broken = signal(false);
+    const stop = effect(() => {
+      if (broken()) throw new Error("unrelated");
+    });
+    const onComplete = vi.fn();
+    root.addEventListener("complete", onComplete);
+    broken(true);
+    type(input, "1");
+    stop();
+    expect(onComplete).toHaveBeenCalledOnce();
   });
 
   it("handles autofill — a whole value set at once fires `complete` once", () => {

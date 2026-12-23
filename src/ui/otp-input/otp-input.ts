@@ -3,7 +3,7 @@ import {
   type Attributes,
   observedAttributes,
 } from "@/attributes.ts";
-import { computed, effect, flush, signal, untracked } from "@/signals/index.ts";
+import { computed, effect, signal, untracked } from "@/signals/index.ts";
 import { render } from "@/render.ts";
 import { on } from "@/utilities/event-listener.ts";
 import { HTMLElementBase, isBrowser } from "@/utilities/environment.ts";
@@ -164,7 +164,6 @@ export class XOtpInput extends HTMLElementBase {
   #selStart = signal<number | null>(null);
   #selEnd = signal<number | null>(null);
   #inputMode = signal("text");
-  #prevValue = "";
 
   // Rebuilds only when `pattern` changes; a character is accepted iff it matches.
   #regex = computed<RegExp | null>(() => {
@@ -228,43 +227,13 @@ export class XOtpInput extends HTMLElementBase {
     });
 
     this.#syncForm();
-    // Push value → input (covers programmatic and controlled updates as well as
-    // edits committed in `#commit`).
+    // Push value → input (covers programmatic and controlled updates).
     effect(() => {
       const v = this.value;
       if (input.value !== v) input.value = v;
-      this.#prevValue = v;
     });
 
-    // Drive the cells from one effect. Reading every dependency up front (not
-    // behind a short-circuit) subscribes this effect to all of them, so it
-    // re-runs on any value / selection / focus / disabled change and repaints
-    // each authored <x-otp-slot> by its index.
-    effect(() => {
-      const value = this.value;
-      const focused = this.#focused();
-      const s = this.#selStart();
-      const e = this.#selEnd();
-      const max = this.maxLength;
-      const disabled = this.disabled;
-      for (const slot of this.querySelectorAll("x-otp-slot")) {
-        const i = Number(slot.getAttribute("index")) || 0;
-        const char = value[i];
-        // Replacing the text node relayouts the slot: only when it changed.
-        const text = char ?? "";
-        if (slot.textContent !== text) slot.textContent = text;
-        const hasSel = focused && s !== null && e !== null;
-        // Single caret (start === end) → one active cell with the ring + caret.
-        // A multi-cell range → those cells get a continuous selection tint (no
-        // per-cell ring, so shared seams never show a doubled outline).
-        const caretCell = hasSel && s === e && i === Math.min(s!, max - 1);
-        const inRange = hasSel && s !== e && i >= s! && i < e!;
-        toggleAttr(slot, "data-active", caretCell);
-        toggleAttr(slot, "data-selected", inRange);
-        toggleAttr(slot, "data-caret", caretCell && char == null);
-        toggleAttr(slot, "data-disabled", disabled);
-      }
-    });
+    effect(() => this.#paint());
 
     on(input, "input", () => this.#commit());
     on(input, "keydown", (e) => this.#onKeydown(e as KeyboardEvent));
@@ -282,6 +251,36 @@ export class XOtpInput extends HTMLElementBase {
 
     if (this.hasAttribute("autofocus")) input.focus();
     return input;
+  }
+
+  /**
+   * Draws the cells. Reads everything up front, so the effect calling it
+   * follows every value / selection / focus / disabled change.
+   */
+  #paint(): void {
+    const value = this.value;
+    const focused = this.#focused();
+    const s = this.#selStart();
+    const e = this.#selEnd();
+    const max = this.maxLength;
+    const disabled = this.disabled;
+    for (const slot of this.querySelectorAll("x-otp-slot")) {
+      const i = Number(slot.getAttribute("index")) || 0;
+      const char = value[i];
+      // Replacing the text node relayouts the slot: only when it changed.
+      const text = char ?? "";
+      if (slot.textContent !== text) slot.textContent = text;
+      const hasSel = focused && s !== null && e !== null;
+      // Single caret (start === end) → one active cell with the ring + caret.
+      // A multi-cell range → those cells get a continuous selection tint (no
+      // per-cell ring, so shared seams never show a doubled outline).
+      const caretCell = hasSel && s === e && i === Math.min(s!, max - 1);
+      const inRange = hasSel && s !== e && i >= s! && i < e!;
+      toggleAttr(slot, "data-active", caretCell);
+      toggleAttr(slot, "data-selected", inRange);
+      toggleAttr(slot, "data-caret", caretCell && char == null);
+      toggleAttr(slot, "data-disabled", disabled);
+    }
   }
 
   #charOk(ch: string): boolean {
@@ -304,15 +303,15 @@ export class XOtpInput extends HTMLElementBase {
     if (!input) return;
     const next = this.#sanitize(input.value);
     if (input.value !== next) input.value = next;
-    const prev = this.#prevValue;
+    const prev = this.value;
     if (next === prev) {
       this.#syncSelection();
       return;
     }
-    this.value = next; // effect syncs input + prevValue
-    // Now, so listeners of the events below see the cells filled.
-    flush();
+    this.value = next;
     this.#syncSelection();
+    // Now, so listeners of the events below see the cells filled.
+    this.#paint();
     this.dispatchEvent(new Event("input", { bubbles: true }));
     this.dispatchEvent(new Event("change", { bubbles: true }));
     if (prev.length < this.maxLength && next.length === this.maxLength) {
