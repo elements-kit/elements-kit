@@ -104,7 +104,7 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 - Inheritance merges maps; subclass entries override. `observedAttributes(cls)` resolves the final set.
 - `@reactive()` on instance fields backs them with signals; works in both plain classes and `HTMLElement` subclasses.
 - No constructor-mounted rendering. Mount in `connectedCallback`, dispose in `disconnectedCallback`.
-- `render(target, setup)` (`elements-kit/render`) runs `setup` inside a detached `effectScope`, appends the returned node to `target`, and returns an `unmount` thunk. Effects, `onCleanup` callbacks and reactive reads inside `setup` bind to that scope. Store the thunk on the instance; call it from `disconnectedCallback` to remove the node, run its `Symbol.dispose` hook, and tear down every registered effect.
+- `render(target, setup)` (`elements-kit/render`) runs `setup` inside a detached `effectScope`, appends the returned node to `target`, and returns an `unmount` thunk. Effects, `onCleanup` callbacks and reactive reads inside `setup` bind to that scope. Store the thunk on the instance; call it from `disconnectedCallback` to remove the node and end everything created inside `setup`.
 
 ### 5a. Store pattern
 

@@ -27,6 +27,9 @@ function wrap(handler: EventListenerOrEventListenerObject): EventListener {
  * when the scope is disposed.  When the target is a reactive getter the
  * listener is re-registered whenever the target changes.
  *
+ * Remove it with the returned function: `removeEventListener` with your handler
+ * doesn't. The handler runs with no owner, so `onCleanup` in it does nothing.
+ *
  * @example
  * ```ts
  * import { on } from "elements-kit/utilities/event-listener";

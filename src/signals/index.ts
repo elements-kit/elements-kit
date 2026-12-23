@@ -184,7 +184,7 @@ export type Computed<T> = () => T;
  *
  * const count: Signal<number> = signal(0);
  * count();   // read → 0 (subscribes the active scope)
- * count(5);  // write → notifies subscribers
+ * count(5);  // write → queues the effects that read it
  * ```
  */
 export type Signal<T> = Updater<T> & Computed<T>;

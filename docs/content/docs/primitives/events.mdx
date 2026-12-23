@@ -25,6 +25,8 @@ function on(
 ): () => void
 ```
 
+Remove the listener with the returned function: `removeEventListener` with your handler does nothing, because `on` wraps it. The handler runs with no owner and tracks nothing, so `onCleanup` inside it does nothing, and what it creates isn't disposed with the effect that dispatched the event.
+
 ## createHover
 
 Returns `Computed<boolean>` — `true` while pointer is over `target`.

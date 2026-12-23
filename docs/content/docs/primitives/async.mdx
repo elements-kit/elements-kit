@@ -31,11 +31,13 @@ op.stop();  // stop reactive reruns and run cleanup logic
 op.reset(); // stop, then clear state back to `idle`
 ```
 
-An effect that starts the query whenever it's idle restarts it after each `reset()`. Call `start()` inside `untracked`: the effect re-runs after `start()` changes `state`, and a tracked `start()` would belong to that run, so the re-run would stop it.
+The operation belongs to the scope that created it, not to the one that calls `start()`. Created outside any scope, it keeps re-running until you call `stop()`: in a component, add `onCleanup(() => op.stop())`.
+
+An effect that starts the query whenever it's idle restarts it after each `reset()`:
 
 ```ts
 effect(() => {
-  if (op.state === "idle") untracked(() => op.start());
+  if (op.state === "idle") op.start();
 });
 ```
 

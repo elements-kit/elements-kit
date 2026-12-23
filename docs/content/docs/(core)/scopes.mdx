@@ -11,7 +11,7 @@ Every `effect`, `computed` and `onCleanup` belongs to a **scope**. When the scop
 |----------|-------------|---------------|
 | Function component body — `(props) => <el/>` | yes | the scope that created it ends or re-runs |
 | Intrinsic or class element — `<div/>`, `<MyClass/>` | yes | the scope that created it ends or re-runs |
-| Fragment — `<>...</>` | yes (via the JSX transform) | the fragment's disposables run |
+| Fragment — `<>...</>` | yes (via the JSX transform) | the scope that created it ends or re-runs |
 | Reactive child slot — `{() => signal()}` | yes | the slot updates or its parent unmounts |
 | `<For>` render callback, per item | yes | the item's key leaves `each`, or the list unmounts |
 | Custom element `connectedCallback` | **no** — opt in with `render` | you call the returned `unmount` in `disconnectedCallback` |
@@ -21,7 +21,7 @@ If you write `onCleanup(...)` or `effect(...)` inside any of the first five rows
 
 ## `render` — mount with a scoped lifetime
 
-`render(target, setup)` runs `setup` inside a detached `effectScope`, appends its returned node to `target`, and hands back a single `unmount` thunk. Calling `unmount` removes the node from the DOM, disposes its `Symbol.dispose` hook, and tears down every `effect` / `onCleanup` registered inside `setup`.
+`render(target, setup)` runs `setup` inside a detached `effectScope`, appends its returned node to `target`, and hands back a single `unmount` thunk. Calling `unmount` removes the node from the DOM and ends everything created inside `setup`: elements, effects and `onCleanup` callbacks.
 
 ### Mounting an app
 

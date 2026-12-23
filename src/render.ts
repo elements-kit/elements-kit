@@ -5,9 +5,8 @@ import { scope } from "@/signals/scope";
  * Mount a node into `target` with a scoped lifetime.
  *
  * `setup` runs inside a detached `effectScope`. The returned node is appended
- * to `target`. Calling the returned `unmount` removes the node from the DOM,
- * disposes its `Symbol.dispose` hook (JSX-created elements carry one), and
- * tears down every `effect` / `onCleanup` registered inside `setup`.
+ * to `target`. Calling the returned `unmount` removes the node from the DOM and
+ * ends everything created inside `setup`.
  *
  * @example
  * ```tsx
