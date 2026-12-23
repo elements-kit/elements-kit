@@ -420,6 +420,29 @@ describe("postEffect, up-to-date DOM", () => {
   });
 });
 
+describe("an effect inside a postEffect", () => {
+  it("runs after its owner re-ran, never with the old values", () => {
+    const a = signal(0);
+    const b = signal(0);
+    const log: string[] = [];
+    const stop = postEffect(() => {
+      const seen = a();
+      log.push(`post ${seen}`);
+      effect(() => {
+        b();
+        log.push(`inner ${seen}`);
+      });
+    });
+    flush();
+    log.length = 0;
+    a(1);
+    b(1);
+    flush();
+    expect(log).toEqual(["post 1", "inner 1"]);
+    stop();
+  });
+});
+
 describe("onFlush", () => {
   it("runs once, after the pending effects", async () => {
     const s = signal(0);

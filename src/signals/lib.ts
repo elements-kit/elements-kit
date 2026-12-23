@@ -332,7 +332,7 @@ export function errorBoundary<T, U>(fn: () => T, fallback: (error: () => unknown
 	});
 }
 
-export function trigger(fn: () => void) {
+export function trigger<T = void>(fn: () => T): void {
 	const sub: ReactiveNode = {
 		deps: undefined,
 		depsTail: undefined,

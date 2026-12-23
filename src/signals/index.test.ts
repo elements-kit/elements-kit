@@ -643,7 +643,7 @@ describe("trigger", () => {
     spy.mockClear();
 
     arr.push(4);
-    trigger(() => s()); // notify without value change
+    trigger<number[]>(() => s()); // notify without value change
     flush();
 
     expect(spy).toHaveBeenCalledTimes(1);
