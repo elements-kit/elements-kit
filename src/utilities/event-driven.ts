@@ -3,10 +3,10 @@ import {
   type Signal,
   computed,
   onCleanup,
+  SIGNAL,
   signal,
   trigger,
 } from "@/signals/index.ts";
-import { SIGNAL } from "@/signals";
 
 /**
  * A subscribe function: registers a `notify` callback and returns an

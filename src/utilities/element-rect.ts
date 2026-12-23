@@ -1,4 +1,5 @@
 import {
+  COMPUTED,
   computed,
   type Computed,
   type MaybeReactive,
@@ -6,7 +7,6 @@ import {
   resolve,
   signal,
 } from "@/signals/index.ts";
-import { COMPUTED } from "@/signals";
 import { getActiveSub } from "@/signals/lib.ts";
 import { createResizeObserver } from "./resize-observer.ts";
 
