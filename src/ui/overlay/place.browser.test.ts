@@ -173,8 +173,9 @@ describe("place: a box that opens", () => {
     .x-overlay:is([open], :popover-open) { --dy: 0px; @starting-style { --dy: 40px; } }
   </style>`;
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  const slides = (el: Element) =>
-    el.getAnimations().some((a) => (a as CSSTransition).transitionProperty === "translate");
+  const slideOf = (el: Element) =>
+    el.getAnimations().find((a) => (a as CSSTransition).transitionProperty === "translate");
+  const slides = (el: Element) => slideOf(el) !== undefined;
   const gap = (el: Element, anchor: Element) =>
     el.getBoundingClientRect().top - anchor.getBoundingClientRect().bottom;
 
@@ -234,9 +235,13 @@ describe("place: a box that opens", () => {
     openFrom(from, () => menu[how]());
     await frame();
 
-    expect(slides(menu)).toBe(true);
-    expect(gap(menu, trigger)).toBeGreaterThan(5);
-    expect(gap(menu, trigger)).toBeLessThan(41);
+    const slide = slideOf(menu)!;
+    expect(slide).toBeDefined();
+    // Back to its start: a slow machine is already far into it.
+    slide.pause();
+    slide.currentTime = 0;
+    expect(gap(menu, trigger)).toBeCloseTo(40, 0);
+    slide.play();
     await wait(400);
     expect(gap(menu, trigger)).toBeCloseTo(0, 0);
   });
