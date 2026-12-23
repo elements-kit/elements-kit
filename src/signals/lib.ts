@@ -415,13 +415,22 @@ function updateSignal(s: SignalNode): boolean {
 
 /** Whether something `node` read changed. */
 function isStale(node: ReactiveNode): boolean {
-	const before = writes;
-	// No deps: stopped meanwhile.
-	return node.deps !== undefined && (
-		checkDirty(node.deps, node)
-		// A cleanup or getter that ran in the check wrote: maybe to a source already passed.
-		|| (writes !== before && node.deps !== undefined && checkDirty(node.deps, node))
-	);
+	// Again when a cleanup or getter that ran in the check wrote: maybe to a source already passed.
+	for (let pass = 0; pass < 2; pass++) {
+		const before = writes;
+		// No deps: stopped meanwhile.
+		if (node.deps === undefined) {
+			return false;
+		}
+		if (checkDirty(node.deps, node)) {
+			return true;
+		}
+		if (writes === before) {
+			return false;
+		}
+	}
+	// Still writing: running the reader brings all it reads up to date.
+	return node.deps !== undefined;
 }
 
 function run(e: EffectNode): void {

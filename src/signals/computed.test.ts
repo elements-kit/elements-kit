@@ -714,6 +714,47 @@ describe("dormant computed chains", () => {
 });
 
 describe("computed that writes its own dep", () => {
+  it.each(["cleanups", "getters"])("a chain of %s that write leaves no reader behind", (kind) => {
+    const id = signal(1);
+    const x = signal(0);
+    const y = signal(0);
+    const bump = (s: typeof x) => {
+      const add = () => s(untracked(s) + 1);
+      if (kind === "cleanups") onCleanup(add);
+      else add();
+    };
+    const last = computed(() => y());
+    const second = computed(() => (x(), bump(y), 0));
+    const first = computed(() => (id(), bump(x), 0));
+    const seen: number[] = [];
+    effect(() => {
+      seen.push(last());
+      second();
+      first();
+    });
+    flush();
+    id(2);
+    flush();
+    expect(seen.at(-1)).toBe(y());
+    y(100);
+    flush();
+    expect(seen.at(-1)).toBe(100);
+  });
+
+  it("getters that keep writing to each other end in an error, not a hang", () => {
+    const go = signal(false);
+    const x = signal(0);
+    const y = signal(0);
+    const a = computed(() => (x(), go() && y(untracked(y) + 1), 0));
+    const b = computed(() => (y(), go() && x(untracked(x) + 1), 0));
+    effect(() => {
+      a();
+      b();
+    });
+    go(true);
+    expect(() => flush()).toThrow("An effect keeps changing what it reads");
+  });
+
   it("re-evaluates when its getter writes a dep it read", () => {
     const s = signal(0);
     const t = signal("later-read");
