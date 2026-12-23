@@ -2,7 +2,7 @@ import { Activity, StrictMode, act, createElement as h, type ReactNode } from "r
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computed, effect, flush, signal } from "@/signals/index.ts";
-import { useScope } from "./react.ts";
+import { useScope, useSignal } from "./react.ts";
 
 let host: HTMLElement;
 let root: Root;
@@ -17,6 +17,18 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   vi.unstubAllGlobals();
+});
+
+describe("useSignal", () => {
+  it("takes a computed that returns a new object each time", async () => {
+    const count = signal(1);
+    const list = computed(() => [count()]);
+    const List = (_: { n: number }) => h("p", null, String(useSignal(list)));
+    await show(h(List, { n: 1 }));
+    await show(h(List, { n: 2 }));
+    await write(() => count(2));
+    expect(host.textContent).toBe("2");
+  });
 });
 
 describe("useScope", () => {

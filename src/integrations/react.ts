@@ -1,7 +1,7 @@
 import type { Computed } from "@/signals/index.ts";
 import { watch } from "@/signals/lib";
 import { scope } from "@/signals/scope";
-import { useMemo, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 
 /**
  * Subscribe to any readable signal — writable or computed — returning its current value.
@@ -44,11 +44,9 @@ import { useMemo, useSyncExternalStore } from "react";
  */
 
 export function useSignal<T>(value: () => T, getServerSnapshot?: () => T): T {
-  return useSyncExternalStore(
-    (tell) => watch(value, tell),
-    value,
-    getServerSnapshot,
-  );
+  // The same function each render: a new one makes React subscribe again.
+  const subscribe = useCallback((tell: () => void) => watch(value, tell), [value]);
+  return useSyncExternalStore(subscribe, value, getServerSnapshot);
 }
 
 /**
