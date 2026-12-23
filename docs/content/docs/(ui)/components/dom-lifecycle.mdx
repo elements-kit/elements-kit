@@ -41,7 +41,7 @@ Wrap children — read the wrapped subtree through `self.firstElementChild`:
 Call `getContext(self, …)` inside `onConnect` — the walk goes from the wrapper up through its ancestors, so any outer provider resolves. Expose the result as a signal so wrapped children read it without each one running its own lookup.
 
 ```tsx
-import { signal } from "elements-kit/signals";
+import { computed, signal } from "elements-kit/signals";
 import { getContext } from "elements-kit/utilities/context";
 import "elements-kit/utilities/dom-lifecycle";
 
@@ -49,10 +49,11 @@ const THEME = Symbol("theme");
 
 function ThemedSection() {
   const theme = signal<string | undefined>(undefined);
+  const current = computed(() => theme() ?? "default");
   return (
     <dom-lifecycle onConnect={(el) => theme(getContext<string>(el, THEME))}>
-      <h1 data-theme={() => theme() ?? "default"}>Title</h1>
-      <p data-theme={() => theme() ?? "default"}>Body</p>
+      <h1 data-theme={current}>Title</h1>
+      <p data-theme={current}>Body</p>
     </dom-lifecycle>
   );
 }
