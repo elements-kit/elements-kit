@@ -1,4 +1,6 @@
-import { reactive } from "@/signals";
+import { computed, effectScope, reactive, untracked } from "@/signals";
+import type { MaybeReactiveProps } from "@/jsx-runtime/infer.ts";
+import type { Position } from "./box.ts";
 
 /** Which point of a box sits on an area's line: 0 its start edge, 1 its end
  * edge, anything between — as CSS's `0%`…`100%`. */
@@ -126,31 +128,22 @@ export function line(area: Area): { x: number | null; y: number | null } {
   };
 }
 
-/** Anything that lands on a point: an `OverlayBox`. */
-interface Placeable {
-  origin: { x?: Align; y?: Align };
-  x: number;
-  y: number;
-  /** Reactive; `false` skips placing. Absent is always open. */
-  readonly open?: boolean;
-}
-
 /**
- * Lands `box` in `area` without measuring it: its origin on the area's
- * aligns, its x/y on {@link line}. A free axis is left alone. Run it in an
- * `effect` to follow the area.
+ * Lands `box` in `area` without measuring it: its origin on the area's aligns,
+ * its x/y on {@link line}. A free axis is left alone. The box reads them
+ * as it opens and follows them while open, until the returned function is
+ * called or the owner ends: then it holds still.
  *
- * A closed box isn't placed, and the area isn't read: whatever it anchors to
- * (an `ElementBox`) stops tracking scroll until the box opens again.
- *
- *   effect(() => place(overlay, area));
+ *   const unplace = place(overlay, area);
  */
-export function place(box: Placeable, area: Area): void {
-  if (box.open === false) return;
-  box.origin = { x: area.xalign, y: area.yalign };
-  const { x, y } = line(area);
-  if (x !== null) box.x = x;
-  if (y !== null) box.y = y;
+export function place(box: MaybeReactiveProps<Position>, area: Area): () => void {
+  return effectScope(() => {
+    box.origin = computed(() => ({ x: area.xalign, y: area.yalign }));
+    // Only the axes it sets now; one it loses later stays where it was then.
+    const { x, y } = untracked(() => line(area));
+    if (x !== null) box.x = computed(() => line(area).x ?? x);
+    if (y !== null) box.y = computed(() => line(area).y ?? y);
+  });
 }
 
 /** An {@link Area} you can write — every field reactive, so an `effect`

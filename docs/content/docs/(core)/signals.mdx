@@ -351,7 +351,7 @@ A computed that is only read outside effects has no subscriber to lose. Its clea
 ## batch
 
 <Callout type="warn" title="Deprecated">
-Writes are already grouped until the next flush, so write directly. If something flushes, such as opening an overlay, finish your writes first.
+Writes are already grouped until the next flush, so write directly. If something calls `flush()`, finish your writes first.
 </Callout>
 
 Holds effects back until the function returns, even if something inside calls [`flush`](#flush).

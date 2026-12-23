@@ -17,7 +17,7 @@ import { scope } from "@/signals/scope";
 import { on } from "@/utilities/event-listener.ts";
 import { createFocusWithin } from "@/utilities/focus-within.ts";
 import { createTimeout } from "@/utilities/timeout.ts";
-import { Align, place, type Area } from "../overlay/area.ts";
+import { Align, line, type Area } from "../overlay/area.ts";
 import { MarginBox, VIEWPORT_BOX } from "../overlay/box.ts";
 import { rubber } from "../overlay/gestures.ts";
 import { Motion } from "../overlay/motion.ts";
@@ -272,8 +272,8 @@ export class Toaster implements Disposable {
     const el = t.box.element;
     this.#focus.set(t, untracked(() => scope(() => createFocusWithin(el))));
     this.toasts([t, ...untracked(this.toasts)]);
-    // Listed first: `beforetoggle` opens its box and the layout effect places
-    // it before the next style pass, so it enters from its spot.
+    // Laid out first, as the front one, so it enters from its spot.
+    untracked(() => this.#layout(t, 0, [t], true));
     el.showPopover();
     // Next to the toast: outside an open modal, the region is inert and silent.
     el.parentNode!.append(this.#live);
@@ -331,17 +331,15 @@ export class Toaster implements Disposable {
       at = end ? Math.min(edge, at) : Math.max(edge, at);
     }
     // Anchored at the corner, unmeasured: its size isn't known before it opens.
-    place(box, {
-      ...area,
-      ymin: end ? undefined : at,
-      ymax: end ? at : undefined,
-      yalign: end ? Align.end : Align.start,
-    });
+    box.origin = { x: area.xalign, y: end ? Align.end : Align.start };
+    const { x } = line(area);
+    if (x !== null) box.x = x;
+    box.y = at;
     const el = box.element;
     // No wider than the area: its own width is a preference, the area a limit.
     const room = (area.xmax ?? Infinity) - (area.xmin ?? -Infinity);
     el.style.maxWidth = Number.isFinite(room) ? `${Math.max(0, room)}px` : "";
-    // Scale around its middle, toward the stack's edge (place set the corner).
+    // Scale around its middle, toward the stack's edge (`origin` set the corner).
     el.style.transformOrigin = `50% ${end ? "100%" : "0%"}`;
     el.style.scale = scale === 1 ? "" : String(scale);
     const waiting = index >= max;
