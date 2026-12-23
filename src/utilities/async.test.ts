@@ -796,3 +796,84 @@ describe("async() run inside a scope", () => {
     expect(op()).toBe("data");
   });
 });
+
+describe("Async: run() belongs to the scope that created the op", () => {
+  /** An op that never settles and counts its cleanups. */
+  function pendingOp() {
+    const log = { runs: 0, ended: 0 };
+    const op = asyncOp<number, void>(() => {
+      log.runs++;
+      onCleanup(() => log.ended++);
+      return new Promise<void>(() => {});
+    });
+    return { log, op };
+  }
+
+  it("goes on when the effect that ran it re-runs from the op's own state", () => {
+    const { log, op } = pendingOp();
+    const stop = effect(() => {
+      if (op.state === "idle") untracked(() => op.run(1));
+    });
+    flush();
+    expect(log).toEqual({ runs: 1, ended: 0 });
+    stop();
+    op.stop();
+    expect(log.ended).toBe(1);
+  });
+
+  it("is replaced when an effect runs it again", () => {
+    const { log, op } = pendingOp();
+    const id = signal(1);
+    const stop = effect(() => {
+      op.run(id());
+    });
+    id(2);
+    flush();
+    expect(log).toEqual({ runs: 2, ended: 1 });
+    stop();
+    op.stop();
+  });
+
+  it("goes on when the effect re-runs without running it", () => {
+    const { log, op } = pendingOp();
+    const id = signal(1);
+    const stop = effect(() => {
+      if (id()) op.run(id());
+    });
+    id(0);
+    flush();
+    expect(log).toEqual({ runs: 1, ended: 0 });
+    stop();
+    op.stop();
+  });
+
+  it("goes on after the calling scope ends, for an op created outside", () => {
+    const { log, op } = pendingOp();
+    effectScope(() => {
+      op.run(1);
+    })();
+    expect(log.ended).toBe(0);
+    op.stop();
+    expect(log.ended).toBe(1);
+  });
+
+  it("ends with the creating scope, also when run from outside it", () => {
+    let made!: ReturnType<typeof pendingOp>;
+    const dispose = effectScope(() => {
+      made = pendingOp();
+    });
+    made.op.run(1);
+    expect(made.log.ended).toBe(0);
+    dispose();
+    expect(made.log.ended).toBe(1);
+  });
+
+  it("ends at once when run after the creating scope ended", () => {
+    let made!: ReturnType<typeof pendingOp>;
+    effectScope(() => {
+      made = pendingOp();
+    })();
+    made.op.run(1);
+    expect(made.log).toEqual({ runs: 1, ended: 1 });
+  });
+});

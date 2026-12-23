@@ -66,7 +66,7 @@ export class Async<TInput = undefined, TOutput = unknown> {
     Promise.resolve(undefined as unknown as TOutput),
   );
   #cleanup = () => {};
-  /** Owns `start()`'s effect: the op's creator, not whoever calls `start()`. */
+  /** Owns the effect of `run()` and `start()`: the op's creator, not the caller. */
   #owner = getOwner();
 
   get fn(): Fn<TInput, TOutput> {
@@ -206,10 +206,12 @@ export class Async<TInput = undefined, TOutput = unknown> {
       return this;
     }
     this.stop();
-    this.#cleanup = effect(() => {
-      // untrack parameters and fn resolution to avoid intermediate states
-      untracked(() => this.#execute(...args));
-    });
+    this.#cleanup = runWithOwner(this.#owner, () =>
+      effect(() => {
+        // untrack parameters and fn resolution to avoid intermediate states
+        untracked(() => this.#execute(...args));
+      }),
+    );
     return this;
   }
 

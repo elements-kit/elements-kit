@@ -31,7 +31,7 @@ op.stop();  // stop reactive reruns and run cleanup logic
 op.reset(); // stop, then clear state back to `idle`
 ```
 
-The operation belongs to the scope that created it, not to the one that calls `start()`. Created outside any scope, it keeps re-running until you call `stop()`: in a component, add `onCleanup(() => op.stop())`.
+The operation belongs to the scope that created it, not to the one that calls `start()` or `run()`. When that scope ends, the operation stops. Called after that scope ended, `start()` runs once and doesn't follow its signals. Created outside any scope, it goes on until you call `stop()`. If a component starts or runs such an operation, add `onCleanup(() => op.stop())` there.
 
 An effect that starts the query whenever it's idle restarts it after each `reset()`:
 
@@ -169,6 +169,8 @@ effect(() => {
 });
 ```
 
+Each `run()` replaces the one before. If the effect re-runs without calling `run()`, the last run goes on; call `fetchTodo.stop()` there to end it.
+
 ## Cleanups
 
 Register cleanup logic inside your async function using `onCleanup`. It runs when `stop()` is called or when `start()` re-runs due to a signal change:
@@ -185,7 +187,7 @@ const query = async((id: number) => {
 }).start();
 ```
 
-`onCleanup` also works inside `run()` — the cleanup fires when `stop()` is called or when the next `run()` replaces it.
+`onCleanup` also works inside `run()` — the cleanup fires when `stop()` is called, when the next `run()` replaces it, or when the scope that created the operation ends.
 
 ## See also
 
