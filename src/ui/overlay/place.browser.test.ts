@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { effect, effectScope, signal } from "@/signals/index.ts";
+import { batch, effect, effectScope, signal } from "@/signals/index.ts";
+import { on } from "@/utilities/event-listener.ts";
 import { ElementBox, OverlayBox, PositionArea, place } from "./index.ts";
 
 import "../styles/index.css";
@@ -71,15 +72,20 @@ describe("place: a closed overlay", () => {
     expect(menu.getBoundingClientRect().top).toBeCloseTo(trigger.getBoundingClientRect().bottom, 0);
   });
 
-  it("opens under its anchor when an effect shows it", async () => {
+  it.each(["effect", "handler in an effect", "batch"])("opens under its anchor from: %s", async (from) => {
     const { trigger, menu } = setup("popover", { glide: true });
     const shown = signal(false);
+    const off = on(trigger, "click", () => menu.showPopover());
     const end = effect(() => {
-      if (shown()) menu.showPopover();
+      if (!shown()) return;
+      if (from === "effect") menu.showPopover();
+      else trigger.click();
     });
-    shown(true);
+    if (from === "batch") batch(() => menu.showPopover());
+    else shown(true);
     await frame();
     end();
+    off();
 
     expect(menu.getBoundingClientRect().top).toBeCloseTo(trigger.getBoundingClientRect().bottom, 0);
   });

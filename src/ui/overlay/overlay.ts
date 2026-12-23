@@ -2,7 +2,6 @@ import {
   batch,
   effect,
   flush,
-  getOwner,
   onCleanup,
   onFlush,
   reactive,
@@ -10,6 +9,7 @@ import {
   untracked,
 } from "@/signals/index.ts";
 import { scope } from "@/signals/scope";
+import { on } from "@/utilities/event-listener.ts";
 import { createMutationObserver } from "@/utilities/mutation-observer.ts";
 import { IDirection, ReadonlyBox, RegionBox } from "./box.ts";
 import {
@@ -183,16 +183,18 @@ export class OverlayBox extends TransformableBox implements IDirection {
       // browsers that fire no toggle events on dialogs.
       const toggle = (open: boolean) => {
         this.#open(open);
-        // Place it now. Shown from an effect it can't flush, so it's placed
-        // after and must not glide there.
-        if (!getOwner()) flush();
-        else if (open) onFlush(() => this.#land());
+        flush();
+        if (!open) return;
+        // In an effect or a batch nothing has flushed: it's placed after, and
+        // must not glide there.
+        const spot = this.#spot();
+        onFlush(() => {
+          if (this.#spot() !== spot) this.#land();
+        });
       };
-      // Not `on`: it hides the owner `toggle` asks for.
-      const onToggle = (event: Event) =>
-        toggle((event as ToggleEvent).newState === "open");
-      element.addEventListener("beforetoggle", onToggle);
-      onCleanup(() => element.removeEventListener("beforetoggle", onToggle));
+      on(element, "beforetoggle", (event) =>
+        toggle((event as ToggleEvent).newState === "open"),
+      );
       if (element instanceof HTMLDialogElement)
         createMutationObserver(
           element,
@@ -249,6 +251,12 @@ export class OverlayBox extends TransformableBox implements IDirection {
     const sum = value.reduce<number>((a, b) => a + (b ?? 0), 0);
     style.setProperty(name, `${sum}px`);
     this.#written.set(name, style.getPropertyValue(name));
+  }
+
+  /** Where it's placed, to tell whether it moved. */
+  #spot(): string {
+    const { style } = this.element;
+    return `${style.getPropertyValue("--x")} ${style.getPropertyValue("--y")}`;
   }
 
   /** End a glide in progress; the enter fade and scale go on. */
