@@ -225,7 +225,7 @@ describe("ownership — For rows", () => {
   });
 });
 
-describe("ownership — callbacks the DOM runs synchronously have no owner", () => {
+describe("ownership — callbacks the DOM runs synchronously", () => {
   it("an element built by a handler dispatched inside an effect survives its re-run", () => {
     class XVal extends HTMLElement {
       set val(_n: number) {
@@ -280,7 +280,7 @@ describe("ownership — callbacks the DOM runs synchronously have no owner", () 
     el.remove();
   });
 
-  it("what a handler builds when fired directly inside an effect survives its re-run", () => {
+  it("an element a handler builds when fired inside an effect ends when it re-runs", () => {
     const run = signal(0);
     const text = signal("a");
     const target = new EventTarget();
@@ -294,7 +294,7 @@ describe("ownership — callbacks the DOM runs synchronously have no owner", () 
     flush();
     text("b");
     flush();
-    expect(log.textContent).toBe("b");
+    expect(log.textContent).toBe("");
     stop();
     off();
   });

@@ -1,24 +1,4 @@
-import { Computed, effect, onCleanup, runWithOwner } from "../signals/index.ts";
-
-// One wrapper per handler, so the browser still ignores a handler added twice.
-const wrappers = new WeakMap<EventListenerOrEventListenerObject, EventListener>();
-
-// A synchronous dispatch can happen inside an effect: what the handler
-// builds must not belong to it, or it dies on that effect's next run.
-function wrap(handler: EventListenerOrEventListenerObject): EventListener {
-  let listener = wrappers.get(handler);
-  if (!listener) {
-    listener = function (this: EventTarget, e: Event) {
-      runWithOwner(undefined, () =>
-        typeof handler === "function"
-          ? handler.call(this, e)
-          : handler?.handleEvent(e),
-      );
-    };
-    if (handler) wrappers.set(handler, listener);
-  }
-  return listener;
-}
+import { Computed, effect, onCleanup } from "../signals/index.ts";
 
 /**
  * Attaches a type-safe event listener to a target, with automatic cleanup.
@@ -27,8 +7,8 @@ function wrap(handler: EventListenerOrEventListenerObject): EventListener {
  * when the scope is disposed.  When the target is a reactive getter the
  * listener is re-registered whenever the target changes.
  *
- * Remove it with the returned function: `removeEventListener` with your handler
- * doesn't. The handler runs with no owner, so `onCleanup` in it does nothing.
+ * An effect that dispatches the event itself runs the handler as part of its
+ * run: it tracks what the handler reads, and owns what it creates.
  *
  * @example
  * ```ts
@@ -71,10 +51,9 @@ export function on(
   handler: EventListenerOrEventListenerObject,
   options?: AddEventListenerOptions,
 ): () => void {
-  const listener = wrap(handler);
   const listen = (t: EventTarget) => {
-    t.addEventListener(type, listener, options);
-    const remove = () => t.removeEventListener(type, listener, options);
+    t.addEventListener(type, handler, options);
+    const remove = () => t.removeEventListener(type, handler, options);
     onCleanup(remove);
     return remove;
   };

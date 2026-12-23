@@ -25,7 +25,9 @@ function on(
 ): () => void
 ```
 
-Remove the listener with the returned function: `removeEventListener` with your handler does nothing, because `on` wraps it. The handler runs with no owner and tracks nothing, so `onCleanup` inside it does nothing, and what it creates isn't disposed with the effect that dispatched the event.
+The listener belongs to the component or effect that calls `on`. What the handler creates doesn't: when a user triggers the event, an effect or listener added in the handler stays until you stop it.
+
+When an effect triggers the event itself, as with `button.click()`, the handler runs as part of that effect. The effect tracks the signals the handler reads, and what the handler creates, elements too, is cleaned up when the effect runs again.
 
 ## createHover
 
