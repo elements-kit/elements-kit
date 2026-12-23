@@ -83,7 +83,7 @@ function createThrottled<T>(getter: () => T, interval: number): Computed<T>
 
 ## createPrevious
 
-Returns a `Computed` that always holds the previous value of `source`. Starts as `undefined` until the source changes for the first time. It updates when read: changes between two reads count as one.
+Returns a `Computed` that always holds the previous value of `source`. Starts as `undefined` until the source changes for the first time. Changes before the next flush count as one, unless you read it between them.
 
 ```ts
 import { createPrevious } from "elements-kit/utilities/previous";

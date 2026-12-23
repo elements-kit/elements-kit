@@ -1,11 +1,11 @@
-import { type Computed, computed, untracked } from "../signals/index.ts";
+import { type Computed, computed, effect, untracked } from "../signals/index.ts";
 
 /**
  * Returns a `Computed` that always holds the *previous* value of `source`.
  * Starts as `undefined` until the source changes for the first time.
  *
  * When `ignore` is provided, the previous value only updates when the ignore check fails.
- * It updates when read; changes between two reads count as one.
+ * Changes before the next flush count as one, unless you read it between them.
  *
  * @example
  * ```ts
@@ -26,7 +26,7 @@ export function createPrevious<T>(
   // Taken now, so a change before the first read still counts.
   let current = untracked(source);
 
-  return computed<T | undefined>((shown) => {
+  const prev = computed<T | undefined>((shown) => {
     const next = source();
     // Unchanged, or a change the caller ignores: keep what was shown.
     if (next === current || ignore?.(next, current)) return shown;
@@ -34,4 +34,7 @@ export function createPrevious<T>(
     current = next;
     return previous;
   });
+  // Follows every change, even when nobody reads it.
+  effect(() => void prev());
+  return prev;
 }

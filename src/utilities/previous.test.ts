@@ -129,6 +129,16 @@ describe("createPrevious: read right after a write", () => {
     expect(prev()).toBe(0);
   });
 
+  it("follows changes nobody read", () => {
+    const count = signal(0);
+    const prev = createPrevious(count, (next) => next < 0);
+    for (const n of [1, 2, 3, -1]) {
+      count(n);
+      flush();
+    }
+    expect(prev()).toBe(2);
+  });
+
   it("keeps its value when read again with no change", () => {
     const count = signal(0);
     const prev = createPrevious(count);
