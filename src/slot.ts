@@ -14,6 +14,8 @@ export class Slot {
   #end: Comment | undefined;
   // Content buffered via set() before the slot is mounted — applied on first get() call.
   #pending: Node | undefined;
+  // The fragment whose nodes are shown.
+  #fragment: DocumentFragment | undefined;
 
   /**
    * Bind a slot to an existing marker pair (server-rendered comments) instead
@@ -45,21 +47,30 @@ export class Slot {
     fragment.appendChild(end);
     // Use content buffered before mount, or the provided default.
     const initialContent = this.#pending ?? toContent(nodes);
-    if (initialContent) fragment.insertBefore(initialContent, end);
+    if (initialContent) {
+      this.#keep(initialContent);
+      fragment.insertBefore(initialContent, end);
+    }
     this.#pending = undefined;
     return fragment;
   }
 
-  /** Removes all content between the markers. It isn't stopped: its owner does that. */
+  /**
+   * Removes all content between the markers. It isn't stopped: its owner does
+   * that. A fragment gets its nodes back, so it can be shown again.
+   */
   clear() {
     if (!this.#start || !this.#end) return;
     // A loop, not a Range: deleting a Range can scan every node in the parent.
     if (this.#start.parentNode !== this.#end.parentNode) return;
+    // Not into one that was filled again since.
+    const home = this.#fragment?.firstChild ? undefined : this.#fragment;
+    this.#fragment = undefined;
     // Disconnect callbacks fire here: they must not belong to the running effect.
     runWithOwner(undefined, () => {
       let next: ChildNode | null;
       while ((next = this.#start!.nextSibling) && next !== this.#end)
-        next.remove();
+        home ? home.appendChild(next) : next.remove();
     });
   }
 
@@ -81,6 +92,7 @@ export class Slot {
     }
     if (this.#isSame(content)) return;
     this.clear();
+    this.#keep(content);
     // Connect callbacks fire here: they must not belong to the running effect.
     runWithOwner(undefined, () => parent.insertBefore(content, this.#end!));
     childrenAdded(parent);
@@ -114,6 +126,11 @@ export class Slot {
       this.#start.parentNode !== null &&
       this.#start.parentNode === this.#end!.parentNode
     );
+  }
+
+  /** Inserting a fragment empties it: remembered for `clear`. */
+  #keep(content: Node) {
+    this.#fragment = content instanceof DocumentFragment ? content : undefined;
   }
 
   #isSame(element: Node) {

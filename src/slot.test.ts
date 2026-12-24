@@ -250,3 +250,44 @@ describe("Slot — replaced content keeps running", () => {
     host.remove();
   });
 });
+
+describe("Slot — a fragment shown again", () => {
+  function shownIn(fragment: DocumentFragment) {
+    const host = document.createElement("div");
+    const slot = new Slot();
+    host.append(slot.get());
+    slot.set(fragment);
+    return { host, slot };
+  }
+  const two = () => {
+    const fragment = document.createDocumentFragment();
+    fragment.append("a", document.createElement("b"));
+    return fragment;
+  };
+
+  it("shows its nodes again after it was hidden", () => {
+    const fragment = two();
+    const { host, slot } = shownIn(fragment);
+    slot.clear();
+    expect(host.childElementCount).toBe(0);
+    slot.set(fragment);
+    expect(host.textContent).toContain("a");
+    expect(host.childElementCount).toBe(1);
+  });
+
+  it("stays when set again while it is shown", () => {
+    const fragment = two();
+    const { host, slot } = shownIn(fragment);
+    slot.set(fragment);
+    expect(host.childElementCount).toBe(1);
+  });
+
+  it("shows only the new nodes when it was filled again", () => {
+    const fragment = two();
+    const { host, slot } = shownIn(fragment);
+    fragment.append(document.createElement("i"));
+    slot.set(fragment);
+    expect(host.innerHTML).toContain("<i></i>");
+    expect(host.innerHTML).not.toContain("<b></b>");
+  });
+});
