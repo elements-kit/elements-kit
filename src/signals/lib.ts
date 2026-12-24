@@ -252,7 +252,14 @@ export function effect(fn: () => void, type: 0 | 1 = EFFECT): () => void {
 		schedule();
 		return dispose.bind(undefined, e);
 	}
-	execute(e);
+	try {
+		execute(e);
+	} catch (error) {
+		// The caller has no stop function: release it here.
+		detach(e);
+		releaseLate(e);
+		throw error;
+	}
 	return dispose.bind(undefined, e);
 }
 

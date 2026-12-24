@@ -444,6 +444,22 @@ describe("after an uncaught error", () => {
     expect(seen).toEqual([0, 1]);
   });
 
+  it("an effect that throws at creation is stopped, and what it made ends", () => {
+    const n = signal(0);
+    const log: string[] = [];
+    expect(() =>
+      effect(() => {
+        log.push(`run ${n()}`);
+        onCleanup(() => log.push("cleanup"));
+        effect(() => void log.push(`inner ${n()}`));
+        throw new Error("x");
+      }),
+    ).toThrow("x");
+    n(1);
+    flush();
+    expect(log).toEqual(["run 0", "inner 0", "cleanup"]);
+  });
+
   it("a flush() inside a computed subscribes it to nothing", () => {
     const n = signal(0);
     const double = computed(() => n() * 2);

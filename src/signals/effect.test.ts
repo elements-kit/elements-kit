@@ -1560,7 +1560,7 @@ describe("own writes: scenarios", () => {
       expect(runs).toBe(7);
     });
 
-    it("first run that throws after self-writing; next external write still re-runs", () => {
+    it("a first run that throws after self-writing stops the effect", () => {
       const s = signal("idle");
       let runs = 0;
       let shouldThrow = true;
@@ -1576,8 +1576,7 @@ describe("own writes: scenarios", () => {
       shouldThrow = false;
       s("idle");
       flush();
-      expect(runs).toBe(3);
-      expect(s()).toBe("pending");
+      expect(runs).toBe(1);
     });
 
     it("a computed throwing after the effect's own write doesn't hide the effect's error", () => {
