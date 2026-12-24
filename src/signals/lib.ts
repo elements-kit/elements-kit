@@ -70,6 +70,8 @@ let activeSub: ReactiveNode | undefined;
 // What new effects, scopes, computeds and cleanups attach to. Unlike
 // activeSub it is not cleared by untracked().
 let activeOwner: OwnerNode | undefined;
+// Stopped during a run: they keep their owner until it ends, so an error can still reach a boundary.
+const stopped: OwnerNode[] = [];
 
 const EFFECT = 0;
 export const POST = 1;
@@ -504,11 +506,14 @@ function execute(e: EffectNode): void {
 	if (e.flags & ReactiveFlags.Recursed) {
 		requeue(e, failed);
 	}
-	if (failed) {
-		if (!fail(e, error, owner)) {
-			throw error;
-		}
-	} else if (failedCount) {
+	const caught = failed && fail(e, error, owner);
+	while (stopped.length && !runDepth && !busyDepth) {
+		stopped.pop()!.owner = undefined;
+	}
+	if (failed && !caught) {
+		throw error;
+	}
+	if (!failed && failedCount) {
 		settle(e);
 	}
 }
@@ -545,7 +550,13 @@ function requeue(e: EffectNode, failed: boolean): void {
 
 /** Gives an effect's error to the nearest boundary above it. False when there is none. */
 function fail(e: OwnerNode, error: unknown, owner: OwnerNode | undefined): boolean {
-	for (let node = owner; node !== undefined; node = node.owner) {
+	if (e.flags & Disposed) {
+		// Stopped, maybe with owners above it: start from the first one still in place.
+		while (owner !== undefined && owner.flags & Disposed) {
+			owner = owner.owner;
+		}
+	}
+	for (let node = owner; node !== undefined && !(node.flags & Disposed); node = node.owner) {
 		if ('failed' in node) {
 			const b = node as BoundaryNode;
 			if (failedNodes.get(e) !== b) {
@@ -940,7 +951,7 @@ function attach(node: OwnerNode, owner: OwnerNode): void {
 
 function detach(node: OwnerNode): void {
 	const owner = node.owner;
-	if (owner !== undefined) {
+	if (owner !== undefined && !(node.flags & Disposed)) {
 		const prev = node.prevSibling;
 		const next = node.nextSibling;
 		if (next !== undefined) {
@@ -951,7 +962,12 @@ function detach(node: OwnerNode): void {
 		if (prev !== undefined) {
 			prev.nextSibling = next;
 		}
-		node.owner = node.prevSibling = node.nextSibling = undefined;
+		node.prevSibling = node.nextSibling = undefined;
+		if (runDepth || busyDepth) {
+			stopped.push(node);
+		} else {
+			node.owner = undefined;
+		}
 	}
 }
 

@@ -196,6 +196,192 @@ describe("errorBoundary", () => {
       });
     });
   }
+
+  for (const [name, make] of [
+    ["effect", effect],
+    ["renderEffect", renderEffect],
+  ] as const) {
+    describe(`an ${name} that stops its scope, then throws`, () => {
+      // Runs `body` in a scope; gives it what stops the scope.
+      const scoped = (body: (stop: () => void) => void) => {
+        let stop = () => {};
+        stop = effectScope(() => body(() => stop()));
+        return stop;
+      };
+      const show = (view: () => unknown) => {
+        const seen: unknown[] = [];
+        renderEffect(() => void seen.push(view()));
+        return seen;
+      };
+
+      for (const depth of [1, 3]) {
+        it(`reaches the boundary around ${depth} stopped scope(s)`, () => {
+          const on = signal(false);
+          const others = signal(0);
+          const seen = show(
+            errorBoundary(
+              () => {
+                scoped((stop) => {
+                  const inner = (left: number): void => {
+                    if (left > 1) return void effectScope(() => inner(left - 1));
+                    make(() => {
+                      if (!on()) return;
+                      stop();
+                      throw new Error("x");
+                    });
+                  };
+                  inner(depth);
+                });
+                return "content";
+              },
+              (error) => message(error),
+            ),
+          );
+          const after = show(others);
+          flush();
+          on(true);
+          others(1);
+          flush();
+          expect(seen).toEqual(["content", "x"]);
+          expect(after).toEqual([0, 1]);
+        });
+      }
+
+      // Other ways to stop the scope around an effect that throws.
+      const ways: Record<string, (on: () => boolean) => void> = {
+        "an effect inside it": (on) =>
+          void scoped((stop) =>
+            make(() => {
+              if (!on()) return;
+              renderEffect(stop);
+              throw new Error("x");
+            }),
+          ),
+        "a cleanup, after the throw": (on) =>
+          void scoped((stop) => {
+            const data = computed(() => onCleanup(stop));
+            make(() => {
+              if (on()) throw new Error("x");
+              data();
+            });
+          }),
+        "its owner, which runs again": (on) => {
+          const n = signal(0);
+          const owner = computed(() => {
+            if (n()) return;
+            scoped(() =>
+              make(() => {
+                if (!on()) return;
+                n(1);
+                owner();
+                throw new Error("x");
+              }),
+            );
+          });
+          renderEffect(() => owner());
+        },
+      };
+      for (const [way, body] of Object.entries(ways)) {
+        it(`reaches the boundary when stopped by ${way}`, () => {
+          const on = signal(false);
+          const seen = show(
+            errorBoundary(
+              () => {
+                body(on);
+                return "content";
+              },
+              (error) => message(error),
+            ),
+          );
+          flush();
+          on(true);
+          flush();
+          expect(seen).toEqual(["content", "x"]);
+        });
+      }
+
+      it("recovers when the owner above the scope runs again", () => {
+        const page = signal("A");
+        const seen = show(
+          errorBoundary(
+            () => {
+              make(() => {
+                const p = page();
+                const go = signal(false);
+                scoped((stop) =>
+                  make(() => {
+                    if (!go() || p === "B") return;
+                    stop();
+                    throw new Error(p);
+                  }),
+                );
+                go(true);
+              });
+              return "content";
+            },
+            (error) => message(error),
+          ),
+        );
+        flush();
+        page("B");
+        flush();
+        expect(seen).toEqual(["content", "A", "content"]);
+      });
+
+      it("goes past a boundary stopped with the scope, to the next one", () => {
+        const on = signal(false);
+        const inner: unknown[] = [];
+        const seen = show(
+          errorBoundary(
+            () => {
+              scoped((stop) => {
+                const view = errorBoundary(
+                  () => {
+                    make(() => {
+                      if (!on()) return;
+                      stop();
+                      throw new Error("x");
+                    });
+                    return "content";
+                  },
+                  () => "inner fallback",
+                );
+                renderEffect(() => void inner.push(view()));
+              });
+              return "content";
+            },
+            () => "fallback",
+          ),
+        );
+        flush();
+        on(true);
+        flush();
+        expect(inner).toEqual(["content"]);
+        expect(seen).toEqual(["content", "fallback"]);
+      });
+
+      it("is thrown when no boundary is left", () => {
+        const on = signal(false);
+        scoped((stop) => {
+          const view = errorBoundary(
+            () => {
+              make(() => {
+                if (!on()) return;
+                stop();
+                throw new Error("x");
+              });
+              return "content";
+            },
+            () => "fallback",
+          );
+          renderEffect(() => void view());
+        });
+        flush();
+        on(true);
+        expect(flush).toThrow("x");
+      });
+    });
+  }
 });
 
 describe("uncaught errors", () => {
