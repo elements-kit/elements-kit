@@ -3,7 +3,7 @@ import {
   type Attributes,
   observedAttributes,
 } from "@/attributes.ts";
-import { computed, effect, signal, untracked } from "@/signals/index.ts";
+import { computed, effect, runWithOwner, signal, untracked } from "@/signals/index.ts";
 import { render } from "@/render.ts";
 import { on } from "@/utilities/event-listener.ts";
 import { HTMLElementBase, isBrowser } from "@/utilities/environment.ts";
@@ -166,15 +166,18 @@ export class XOtpInput extends HTMLElementBase {
   #inputMode = signal("text");
 
   // Rebuilds only when `pattern` changes; a character is accepted iff it matches.
-  #regex = computed<RegExp | null>(() => {
-    const p = this.pattern;
-    if (!p) return null;
-    try {
-      return new RegExp(p, "u");
-    } catch {
-      return null;
-    }
-  });
+  // No owner: the element can outlive the effect that created it.
+  #regex = runWithOwner(undefined, () =>
+    computed<RegExp | null>(() => {
+      const p = this.pattern;
+      if (!p) return null;
+      try {
+        return new RegExp(p, "u");
+      } catch {
+        return null;
+      }
+    }),
+  );
 
   connectedCallback(): void {
     if (SHADOW_SHEET) this.#shadow.adoptedStyleSheets = [SHADOW_SHEET];

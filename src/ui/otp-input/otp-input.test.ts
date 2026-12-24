@@ -176,6 +176,25 @@ describe("x-otp-input", () => {
     expect(bad).toBe(false); // preventDefault called
   });
 
+  it("follows a new pattern after the effect that created it ran again", () => {
+    const again = signal(0);
+    let root!: XOtpInput;
+    const stop = effect(() => {
+      again();
+      root ??= document.body.appendChild(document.createElement("x-otp-input"));
+    });
+    const input = root.shadowRoot!.querySelector("input")!;
+    root.pattern = "[0-9]";
+    type(input, "a1");
+    expect(root.value).toBe("1");
+    again(1);
+    flush();
+    root.pattern = "[a-z]";
+    type(input, "b2");
+    expect(root.value).toBe("b");
+    stop();
+  });
+
   it("handles paste through the pattern + maxlength", () => {
     const { root, input } = mount({ maxlength: "6", pattern: "[0-9]" });
     pasteInto(input, "12-34-56-99");
