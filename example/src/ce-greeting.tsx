@@ -5,6 +5,7 @@ import {
   type Attributes,
 } from "elements-kit/attributes";
 import { defineElement } from "elements-kit/custom-elements";
+import { render } from "elements-kit/render";
 
 // Its own module because `customElements.define` throws on a repeat
 // registration: re-evaluating the module that owns it — which is what HMR does
@@ -22,16 +23,20 @@ class CeGreeting extends HTMLElement {
       this.excited = v != null;
     },
   };
+  #unmount?: () => void;
+
   connectedCallback() {
-    const root = this.attachShadow({ mode: "open" });
-    root.appendChild(
-      (
-        <p style="margin: 0;">
-          <code>[ce]</code> Hello {() => this.name}
-          {() => (this.excited ? "!" : ".")}
-        </p>
-      ) as Element,
-    );
+    const root = this.shadowRoot ?? this.attachShadow({ mode: "open" });
+    this.#unmount = render(root, () => (
+      <p style="margin: 0;">
+        <code>[ce]</code> Hello {() => this.name}
+        {() => (this.excited ? "!" : ".")}
+      </p>
+    ));
+  }
+
+  disconnectedCallback() {
+    this.#unmount?.();
   }
 }
 
