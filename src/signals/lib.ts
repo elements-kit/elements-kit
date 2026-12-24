@@ -820,7 +820,10 @@ function changed(): void {
 			runWithOwner(undefined, w.tell);
 		}
 	}
-	reached.length = told = 0;
+	// Only when needed: this runs on every write.
+	if (told) {
+		reached.length = told = 0;
+	}
 }
 
 function schedule(): void {
