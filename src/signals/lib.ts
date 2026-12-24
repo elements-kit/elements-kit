@@ -117,6 +117,7 @@ const {
 			sleep(node as ComputedNode);
 		}
 	},
+	writeCount: () => writes,
 });
 
 export function getActiveSub(): ReactiveNode | undefined {
@@ -614,6 +615,7 @@ function stale(c: ReactiveNode): void {
 	c.flags |= ReactiveFlags.Dirty;
 	const subs = c.subs;
 	if (subs !== undefined) {
+		++writes;
 		propagate(subs, !!runDepth);
 	}
 }

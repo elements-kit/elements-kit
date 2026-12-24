@@ -35,10 +35,12 @@ export function createReactiveSystem({
 	update,
 	notify,
 	unwatched,
+	writeCount,
 }: {
 	update(sub: ReactiveNode): boolean;
 	notify(sub: ReactiveNode): void;
 	unwatched(sub: ReactiveNode): void;
+	writeCount(): number;
 }) {
 	return {
 		link,
@@ -177,6 +179,7 @@ export function createReactiveSystem({
 		let stack: Stack<Link> | undefined;
 		let checkDepth = 0;
 		let dirty = false;
+		const before = writeCount();
 
 		top: do {
 			const dep = link.dep;
@@ -212,12 +215,14 @@ export function createReactiveSystem({
 			while (checkDepth--) {
 				link = stack!.value;
 				stack = stack!.prev;
-				if (dirty) {
+				// A cleanup wrote during the check: maybe to a source already passed.
+				if (dirty || writeCount() !== before) {
 					if (update(sub)) {
 						const subs = sub.subs;
 						if (subs !== undefined) {
 							shallowPropagate(subs);
 						}
+						dirty = true;
 						sub = link.sub;
 						continue;
 					}

@@ -777,6 +777,99 @@ describe("no lost updates or endless flushes", () => {
     expect(seen).toEqual([0, 1]);
   });
 
+  // `side` is read before the computed whose cleanup writes it.
+  for (const [shape, between] of [
+    ["directly", 0],
+    ["through a computed", 1],
+    ["through a chain", 3],
+  ] as const) {
+    it(`a computed is not left stale when a cleanup writes what it read ${shape}`, () => {
+      const s = signal(0);
+      const side = signal(0);
+      const chain = (read: () => unknown) => {
+        for (let i = 0; i < between; i++) {
+          const from = read;
+          read = computed(() => from());
+        }
+        return read;
+      };
+      const first = chain(side);
+      const second = chain(
+        computed(() => {
+          s();
+          onCleanup(() => side(1));
+          return "same";
+        }),
+      );
+      let runs = 0;
+      const label = computed(() => {
+        runs++;
+        const v = first();
+        second();
+        return v;
+      });
+      const seen: unknown[] = [];
+      effect(() => {
+        seen.push(label());
+      });
+      flush();
+      s(1);
+      flush();
+      expect(seen).toEqual([0, 1]);
+      expect(runs).toBe(2);
+      side(50);
+      flush();
+      expect(seen).toEqual([0, 1, 50]);
+    });
+  }
+
+  it("a computed is not left stale when a cleanup resets a boundary", () => {
+    const s = signal(0);
+    let broken = true;
+    let reset = () => {};
+    const flaky = computed(() => {
+      if (broken) throw new Error("x");
+      return "ok";
+    });
+    const view = errorBoundary(
+      () => {
+        effect(() => void flaky());
+        return "content";
+      },
+      (_error, r) => {
+        reset = r;
+        return "fallback";
+      },
+    );
+    const same = computed(() => {
+      s();
+      onCleanup(() => {
+        broken = false;
+        reset();
+      });
+      return "same";
+    });
+    const state = computed(() => {
+      let v = "failed";
+      try {
+        v = flaky();
+      } catch {
+        // stays "failed"
+      }
+      same();
+      return v;
+    });
+    const seen: string[] = [];
+    effect(() => void view());
+    effect(() => void seen.push(state()));
+    flush();
+    expect(view()).toBe("fallback");
+    s(1);
+    flush();
+    expect(seen).toEqual(["failed", "ok"]);
+    expect(view()).toBe("content");
+  });
+
   for (const where of ["getter", "cleanup"]) {
     it(`flush() in a computed's ${where} loses nothing`, () => {
       const s = signal(0);
