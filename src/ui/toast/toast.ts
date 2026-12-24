@@ -11,6 +11,7 @@
  * else. Needs the overlay's index.css + overlay.css.
  */
 
+import { render } from "@/render";
 import { computed, renderEffect, runWithOwner, signal, untracked } from "@/signals/index.ts";
 import type { Computed, Signal } from "@/signals/index.ts";
 import { scope } from "@/signals/scope";
@@ -233,8 +234,7 @@ export class Toaster implements Disposable {
     this.#live = document.createElement("div");
     this.#live.setAttribute("aria-live", "polite");
     this.#live.style.cssText = "position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)";
-    document.body.append(this.#live);
-    [, this.#stop] = scope(() => {
+    this.#stop = render(document.body, () => {
       // Over the stack's bounds, not each toast: crossing a gap, or a toast
       // leaving from under the pointer, doesn't collapse it. A press (a swipe)
       // keeps it as it is until release. Touch has no hover: a tap on the stack
@@ -263,6 +263,7 @@ export class Toaster implements Disposable {
         }
         before = list;
       });
+      return this.#live;
     });
   }
 
@@ -356,7 +357,6 @@ export class Toaster implements Disposable {
     }
     this.toasts([]);
     this.#stop();
-    this.#live.remove();
   }
 }
 
