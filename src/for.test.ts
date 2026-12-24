@@ -391,4 +391,24 @@ describe("For", () => {
       expect(texts(container)).toEqual(["x", "y", "z", "w"]);
     });
   });
+
+  it("shows nothing while the list isn't there yet", () => {
+    const src = signal<string[] | undefined>(undefined);
+    const view = new For<string>();
+    (view as { each: unknown }).each = src;
+    view.children = (item) => {
+      const li = document.createElement("li");
+      li.textContent = item();
+      return li;
+    };
+    const ul = document.createElement("ul");
+    ul.append(view.render());
+    expect(texts(ul)).toEqual([]);
+    src(["a"]);
+    flush();
+    expect(texts(ul)).toEqual(["a"]);
+    src(undefined);
+    flush();
+    expect(texts(ul)).toEqual([]);
+  });
 });
