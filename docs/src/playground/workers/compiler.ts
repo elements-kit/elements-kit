@@ -35,7 +35,7 @@ function uid(str: string) {
 // entry (playground/files/index.js); do the same when the file doesn't render.
 const mountApp = (source: string) =>
   /\bexport\s+(class|function|const)\s+App\b/.test(source) && !/^render\s*\(/m.test(source)
-    ? '\ndocument.getElementById("app").append(new App().render());\n'
+    ? '\nimport { render as __render } from "elements-kit/render";\nwindow.dispose = __render(document.getElementById("app"), () => new App().render());\n'
     : '';
 
 function babelTransform(filename: string, code: string, externals: Set<string>) {
