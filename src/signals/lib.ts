@@ -77,6 +77,8 @@ export const POST = 1;
 const queues: [EffectNode[], EffectNode[]] = [[], []];
 // Watches the current write reached.
 const reached: WatchNode[] = [];
+// How many of them were told. Shared: a `tell` can write, which tells the rest.
+let told = 0;
 // Failed effects and the boundary that took their error.
 const failedNodes = new WeakMap<OwnerNode, BoundaryNode>();
 // What the getter of an Errored computed threw.
@@ -810,14 +812,15 @@ function changed(): void {
 		return;
 	}
 	schedule();
-	while (reached.length) {
-		const w = reached.shift()!;
+	while (told < reached.length) {
+		const w = reached[told++];
 		// No deps: stopped meanwhile.
 		if (w.deps !== undefined) {
 			follow(w);
 			runWithOwner(undefined, w.tell);
 		}
 	}
+	reached.length = told = 0;
 }
 
 function schedule(): void {

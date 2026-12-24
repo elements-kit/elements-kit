@@ -96,4 +96,20 @@ describe("watch", () => {
     a(1);
     expect(second).not.toHaveBeenCalled();
   });
+
+  it("a write inside one tells each of the rest once", () => {
+    const a = signal(0);
+    const b = signal(0);
+    const told: string[] = [];
+    watch(a, () => {
+      told.push("first");
+      b(1);
+    });
+    watch(a, () => told.push("second"));
+    watch(b, () => told.push("b"));
+    a(1);
+    expect(told.sort()).toEqual(["b", "first", "second"]);
+    a(2);
+    expect(told.length).toBe(5);
+  });
 });
