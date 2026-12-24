@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/html-vite";
-import { batch, computed, effect, signal } from "elements-kit/signals";
+import { batch, computed, renderEffect, effect, signal } from "elements-kit/signals";
 import "@/utilities/dom-lifecycle.ts";
 import "../card/card.css";
 import "../button/button.css";
@@ -90,7 +90,7 @@ export const NavPopover: StoryObj = {
       const overlay = new OverlayBox(panel);
       const anchor_box = new ElementBox(anchor);
 
-      effect(() => {
+      renderEffect(() => {
         const showing = panel.matches(":popover-open");
         if (open() && !showing) panel.showPopover({ source: anchor() });
         else if (!open() && showing) panel.hidePopover();
@@ -197,7 +197,7 @@ export const PositionArea: StoryObj<AreaArgs> = {
                 const overlay = new OverlayBox(panel);
                 const anchor_box = new ElementBox(trigger);
                 panel.showPopover();
-                effect(() => {
+                renderEffect(() => {
                   place(overlay, new PositionAreaRegion(anchor_box, live().area));
                 });
               }}
@@ -225,7 +225,7 @@ function follow(
     outline.style.height = `${Math.max(0, bottom - top)}px`;
     outline.style.borderColor = tried.fits ? "" : "var(--red-9, red)";
   });
-  effect(() => place(overlay, tried));
+  renderEffect(() => place(overlay, tried));
 }
 
 const OUTLINE =
@@ -367,13 +367,13 @@ export const PositionTry: StoryObj<TryArgs> = {
                 const tried = new PositionTryRegion(overlay, candidates());
                 panel.showPopover();
 
-                effect(() => {
+                renderEffect(() => {
                   tried.order = order();
                 });
-                effect(() => {
+                renderEffect(() => {
                   tried.candidates = candidates();
                 });
-                effect(() => {
+                renderEffect(() => {
                   chosen(tried.chosen ? (named.get(tried.chosen) ?? "") : "");
                   fits(tried.fits);
                 });
@@ -448,10 +448,10 @@ export const PositionTryScroll: StoryObj<ScrollArgs> = {
         const tried = new PositionTryRegion(overlay, areas);
         panel.showPopover();
 
-        effect(() => {
+        renderEffect(() => {
           tried.candidates = mode() === "stick" ? stucks : areas;
         });
-        effect(() => {
+        renderEffect(() => {
           const i = tried.chosen ? tried.candidates.indexOf(tried.chosen) : -1;
           chosen(SCROLL_AREAS[i]?.[0] ?? "");
         });
@@ -519,8 +519,8 @@ export const BottomSheet: StoryObj = {
       // The visual viewport's bottom edge, centred across it: live, so it
       // follows the keyboard.
       const dock = VIEWPORT_BOX.toArea(Align.center, Align.end);
-      effect(() => place(sheet, dock));
-      effect(() => {
+      renderEffect(() => place(sheet, dock));
+      renderEffect(() => {
         sheet.w = Math.min(VIEWPORT_BOX.w, 560);
       });
 
@@ -530,7 +530,7 @@ export const BottomSheet: StoryObj = {
         const v = VIEWPORT_BOX.h;
         return [Math.min(180, v * 0.3), v * 0.5, v * 0.9];
       });
-      effect(() => {
+      renderEffect(() => {
         sheet.h = heights()[stop()]!;
       });
 

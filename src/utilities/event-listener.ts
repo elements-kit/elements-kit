@@ -1,4 +1,4 @@
-import { Computed, effect, onCleanup } from "../signals/index.ts";
+import { Computed, renderEffect, onCleanup } from "../signals/index.ts";
 
 /**
  * Attaches a type-safe event listener to a target, with automatic cleanup.
@@ -6,6 +6,9 @@ import { Computed, effect, onCleanup } from "../signals/index.ts";
  * When called inside an `effect` or `effectScope` the listener is removed
  * when the scope is disposed.  When the target is a reactive getter the
  * listener is re-registered whenever the target changes.
+ *
+ * An effect that dispatches the event itself runs the handler as part of its
+ * run: it tracks what the handler reads, and owns what it creates.
  *
  * @example
  * ```ts
@@ -48,33 +51,16 @@ export function on(
   handler: EventListenerOrEventListenerObject,
   options?: AddEventListenerOptions,
 ): () => void {
-  const add = (t: EventTarget) =>
-    options !== undefined
-      ? t.addEventListener(type, handler, options)
-      : t.addEventListener(type, handler);
-  const del = (t: EventTarget) =>
-    options !== undefined
-      ? t.removeEventListener(type, handler, options)
-      : t.removeEventListener(type, handler);
-
-  if (typeof target === "function") {
-    let currentRemove: () => void = () => {};
-    const stopEffect = effect(() => {
-      const el = target();
-      if (!el) return;
-      add(el);
-      const remove = () => del(el);
-      onCleanup(remove);
-      currentRemove = remove;
-    });
-    return () => {
-      stopEffect();
-      currentRemove();
-    };
-  } else {
-    const remove = () => del(target);
-    add(target);
+  const listen = (t: EventTarget) => {
+    t.addEventListener(type, handler, options);
+    const remove = () => t.removeEventListener(type, handler, options);
     onCleanup(remove);
     return remove;
-  }
+  };
+
+  if (typeof target !== "function") return listen(target);
+  return renderEffect(() => {
+    const el = target();
+    if (el) listen(el);
+  });
 }

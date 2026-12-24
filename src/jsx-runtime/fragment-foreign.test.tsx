@@ -5,7 +5,7 @@
 // spec, which also makes this a second opinion on the SVG path.
 
 import { describe, it, expect } from "vitest";
-import { signal } from "../signals";
+import { signal, flush } from "../signals";
 import { Fragment } from "./fragment";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -80,6 +80,7 @@ describe("Fragment html ns='mathml'", () => {
     );
 
     markup("<mn>2</mn>");
+    flush();
     expect(host.querySelector("mi")).toBeNull();
     expect(host.querySelector("mn")!.namespaceURI).toBe(MATHML_NS);
   });

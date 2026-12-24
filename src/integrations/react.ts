@@ -1,6 +1,7 @@
-import { type Computed, effect, signal } from "@/signals/index.ts";
+import type { Computed } from "@/signals/index.ts";
+import { watch } from "@/signals/lib";
 import { scope } from "@/signals/scope";
-import { useEffect, useMemo, useSyncExternalStore, useRef } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 
 /**
  * Subscribe to any readable signal — writable or computed — returning its current value.
@@ -43,15 +44,9 @@ import { useEffect, useMemo, useSyncExternalStore, useRef } from "react";
  */
 
 export function useSignal<T>(value: () => T, getServerSnapshot?: () => T): T {
-  return useSyncExternalStore(
-    (callback) =>
-      effect(() => {
-        value(); // read to track dependency
-        callback(); // tell React to re-render
-      }),
-    value, // getSnapshot (client)
-    getServerSnapshot,
-  );
+  // The same function each render: a new one makes React subscribe again.
+  const subscribe = useCallback((tell: () => void) => watch(value, tell), [value]);
+  return useSyncExternalStore(subscribe, value, getServerSnapshot);
 }
 
 /**
@@ -87,30 +82,25 @@ export function useSignal<T>(value: () => T, getServerSnapshot?: () => T): T {
  * ```
  */
 export function useScope<T>(callback: () => Computed<T> | void): T | void {
-  const computedRef = useRef<Computed<T> | void>(undefined);
-
-  // Create/recreate the effect scope when callback changes.
-  // `scope()` runs callback synchronously inside an effectScope detached via
-  // untracked — so computedRef is set before we subscribe below, without
-  // relying on effect scheduling order.
-  const stopScope = useMemo(() => {
-    const [result, stop] = scope(callback);
-    computedRef.current = result;
-    return stop;
-  }, [callback]);
-
-  // Subscribe to the computed signal using useSyncExternalStore
-  const value = useSignal<T | undefined>(
-    (computedRef.current ?? fallbackSignal) as () => T | undefined,
-  );
-
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      stopScope();
+  const { subscribe, get } = useMemo(() => {
+    // Created while rendering, so its value is there for this render.
+    let [result, stop] = scope(callback);
+    let stopped = false;
+    return {
+      get: () => (result as Computed<T> | undefined)?.(),
+      subscribe(notify: () => void) {
+        // React can clean up a component, then show it again: start afresh.
+        if (stopped) [result, stop] = scope(callback);
+        stopped = false;
+        const unwatch = watch(() => result?.(), notify);
+        notify(); // the value may have changed since the render
+        return () => {
+          unwatch();
+          stop();
+          stopped = true;
+        };
+      },
     };
-  }, [stopScope]);
-
-  return value;
+  }, [callback]);
+  return useSyncExternalStore(subscribe, get);
 }
-const fallbackSignal = signal<undefined>(undefined);

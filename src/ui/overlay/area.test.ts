@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { effect } from "@/signals/index.ts";
+import { renderEffect, flush, resolve } from "@/signals/index.ts";
 import { Align, fits, intersect, line, MutableArea, place } from "./area.ts";
+import type { MaybeReactiveProps } from "@/jsx-runtime/infer.ts";
 import type { Area } from "./area.ts";
+import type { Position } from "./box.ts";
 import { MarginBox } from "./box.ts";
 
 const WINDOW = { xmin: 0, xmax: 800, ymin: 0, ymax: 600 };
@@ -124,11 +126,12 @@ describe("line", () => {
 
 describe("place", () => {
   it("sets the origin and the line, leaving a free axis alone", () => {
-    const box = { origin: {}, x: 7, y: 9 };
+    const box: MaybeReactiveProps<Position> = { origin: {}, x: 7, y: 9 };
+    const at = () => ({ origin: resolve(box.origin), x: resolve(box.x), y: resolve(box.y) });
     place(box, { xmin: 0, xmax: 200, xalign: 0.5, ymax: 300, yalign: 1 });
-    expect(box).toEqual({ origin: { x: 0.5, y: 1 }, x: 100, y: 300 });
+    expect(at()).toEqual({ origin: { x: 0.5, y: 1 }, x: 100, y: 300 });
     place(box, { ymin: 20, yalign: 0 });
-    expect(box).toEqual({ origin: { x: undefined, y: 0 }, x: 100, y: 20 });
+    expect(at()).toEqual({ origin: { x: undefined, y: 0 }, x: 100, y: 20 });
   });
 });
 
@@ -136,8 +139,9 @@ describe("MutableArea", () => {
   it("is an area whose writes an effect follows", () => {
     const a = new MutableArea({ ymax: 300, yalign: 1 });
     const seen: number[] = [];
-    effect(() => void seen.push(placed(a, rect(0, 0, 10, 40)).y));
+    renderEffect(() => void seen.push(placed(a, rect(0, 0, 10, 40)).y));
     a.ymax = 200;
+    flush();
     expect(seen).toEqual([260, 160]);
   });
 

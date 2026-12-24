@@ -1,4 +1,11 @@
+import type { OwnerNode } from "../signals";
+
 export type Disposer = () => void;
+
+/** Who owns an element made by JSX: undefined when nothing was running. */
+export const OWNER = Symbol.for("elements-kit.owner");
+
+export type Owned = { [OWNER]?: OwnerNode } & Partial<Disposable>;
 
 const DISPOSABLES = new WeakMap<object, Set<Disposer>>();
 
@@ -27,4 +34,9 @@ export function attachDisposables(
     value: sharedDispose.bind(target),
     configurable: true,
   });
+}
+
+/** Forgets a disposer that already ran, so a kept element doesn't collect them. */
+export function detachDisposer(target: object, disposer: Disposer): void {
+  DISPOSABLES.get(target)?.delete(disposer);
 }

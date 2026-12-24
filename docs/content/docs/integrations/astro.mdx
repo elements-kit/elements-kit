@@ -30,8 +30,8 @@ This counter is a live island on this page — server-rendered by the elements-k
 // src/components/Counter.tsx
 import { computed, signal } from "elements-kit/signals";
 
-export default function Counter(props: { start?: () => number }) {
-  const count = signal(props.start?.() ?? 0);
+export default function Counter(props: { start?: number }) {
+  const count = signal(props.start ?? 0);
   const double = computed(() => count() * 2);
 
   return (

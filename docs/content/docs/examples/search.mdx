@@ -1,6 +1,6 @@
 ---
 title: Debounced search
-description: Search-as-you-type with createDebounced + async + AbortController. The fetch tracks the debounced signal, so each keystroke restarts cleanly.
+description: Search-as-you-type with createDebounced + async + AbortController. The fetch tracks the debounced signal, so each new query restarts cleanly.
 ---
 
 Search-as-you-type without the usual race conditions. `createDebounced` smooths the input, `async` re-runs whenever the debounced value changes, and `onCleanup` aborts the previous fetch before the next one starts.
@@ -19,7 +19,7 @@ const debounced = createDebounced(query, 250);
 
 const search = async(() => {
   const q = debounced();                              // tracked
-  if (!q) return [];                                  // skip empty query
+  if (!q) return Promise.resolve([]);                 // skip empty query
   const ctrl = new AbortController();
   onCleanup(() => ctrl.abort());                      // abort on re-run
   return fetch(`/api/search?q=${encodeURIComponent(q)}`, {
@@ -28,7 +28,7 @@ const search = async(() => {
 }).start();
 ```
 
-Type `apr` and the body re-runs three times — but only the last fetch survives. The first two are aborted by `onCleanup` before they resolve.
+Type `apr` without a 250 ms pause and the body runs once for it, after the delay. When a later query starts a new run, `onCleanup` aborts the request still in flight.
 
 ## How each piece contributes
 
@@ -49,7 +49,7 @@ import { retry } from "elements-kit/utilities/retry";
 
 const search = async(() => {
   const q = debounced();
-  if (!q) return [];
+  if (!q) return Promise.resolve([]);
   return retry(() => {
     const ctrl = new AbortController();
     onCleanup(() => ctrl.abort());
@@ -99,7 +99,7 @@ const search = async(() => {
 </Callout>
 
 <Callout type="warn" title="Empty-query short-circuit">
-Without the `if (!q) return []` guard, the first keystroke (`""`) fires a wasted fetch. Pick whatever sentinel value matches your API's "no results" contract.
+Without the `if (!q) return Promise.resolve([])` guard, the first keystroke (`""`) fires a wasted fetch. Pick whatever sentinel value matches your API's "no results" contract.
 </Callout>
 
 ## See also

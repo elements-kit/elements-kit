@@ -1,12 +1,13 @@
 import { describe, expect, it, test } from "vitest";
 import {
   computed,
-  effect,
+  renderEffect,
   effectScope,
+  flush,
   onCleanup,
   signal,
   untracked,
-} from "./lib";
+} from "./index";
 
 describe("signal writes and reads", () => {
   it("should store and return value on read", () => {
@@ -51,7 +52,7 @@ describe("signal, effect and computed basics", () => {
     return result;
   }
 
-  const runOnce = (fn: () => void) => effect(() => untracked(fn));
+  const runOnce = (fn: () => void) => renderEffect(() => untracked(fn));
 
   describe("Create signals", () => {
     test("Create and read a computed", () => {
@@ -75,7 +76,7 @@ describe("signal, effect and computed basics", () => {
       let runs = 0,
         total = 0;
       root(() => {
-        effect(() => {
+        renderEffect(() => {
           runs++;
           total = 0;
           for (let i = 0; i < 1000; i++) total += value();
@@ -85,6 +86,7 @@ describe("signal, effect and computed basics", () => {
       expect(runs).toBe(1);
       expect(total).toBe(0);
       value(1);
+      flush();
       expect(runs).toBe(2);
       expect(total).toBe(1000);
     });
@@ -92,7 +94,7 @@ describe("signal, effect and computed basics", () => {
       const value = signal(0);
       let runs = 0;
       const dispose = root((dispose) => {
-        effect(() => {
+        renderEffect(() => {
           runs++;
           for (let i = 0; i < 1000; i++) value();
         });
@@ -101,9 +103,11 @@ describe("signal, effect and computed basics", () => {
 
       expect(runs).toBe(1);
       value(1);
+      flush();
       expect(runs).toBe(2);
       dispose();
       value(2);
+      flush();
       expect(runs).toBe(2);
     });
     test("Repeated signal reads clean up conditional dependencies", () => {
@@ -113,7 +117,7 @@ describe("signal, effect and computed basics", () => {
         total = 0;
 
       root(() => {
-        effect(() => {
+        renderEffect(() => {
           runs++;
           total = 0;
           if (enabled()) {
@@ -125,17 +129,22 @@ describe("signal, effect and computed basics", () => {
       expect(runs).toBe(1);
       expect(total).toBe(0);
       value(1);
+      flush();
       expect(runs).toBe(2);
       expect(total).toBe(1000);
       enabled(false);
+      flush();
       expect(runs).toBe(3);
       expect(total).toBe(0);
       value(2);
+      flush();
       expect(runs).toBe(3);
       enabled(true);
+      flush();
       expect(runs).toBe(4);
       expect(total).toBe(2000);
       value(3);
+      flush();
       expect(runs).toBe(5);
       expect(total).toBe(3000);
     });
@@ -145,6 +154,7 @@ describe("signal, effect and computed basics", () => {
           memo = computed(() => `Hello ${name()}`);
         expect(memo()).toBe("Hello John");
         name("Jake");
+        flush();
         expect(memo()).toBe("Hello Jake");
       });
     });
@@ -153,9 +163,10 @@ describe("signal, effect and computed basics", () => {
         let temp: string;
         const name = signal("John"),
           memo = computed(() => `Hello ${name()}`);
-        effect(() => void (temp = `${memo()}!!!`));
+        renderEffect(() => void (temp = `${memo()}!!!`));
         expect(temp!).toBe("Hello John!!!");
         name("Jake");
+        flush();
         expect(temp!).toBe("Hello Jake!!!");
       });
     });
@@ -163,9 +174,10 @@ describe("signal, effect and computed basics", () => {
       root(() => {
         let temp: string;
         const sign = signal("thoughts");
-        effect(() => void (temp = `unpure ${sign()}`));
+        renderEffect(() => void (temp = `unpure ${sign()}`));
         expect(temp!).toBe("unpure thoughts");
         sign("mind");
+        flush();
         expect(temp!).toBe("unpure mind");
       });
     });
@@ -173,9 +185,10 @@ describe("signal, effect and computed basics", () => {
       root(() => {
         let temp: string;
         const sign = signal<() => string>(() => "thoughts");
-        effect(() => void (temp = `unpure ${sign()()}`));
+        renderEffect(() => void (temp = `unpure ${sign()()}`));
         expect(temp!).toBe("unpure thoughts");
         sign(() => "mind");
+        flush();
         expect(temp!).toBe("unpure mind");
       });
     });
@@ -186,9 +199,10 @@ describe("signal, effect and computed basics", () => {
       root(() => {
         let temp: string;
         const sign = signal("thoughts");
-        effect(() => void (temp = `unpure ${untracked(sign)}`));
+        renderEffect(() => void (temp = `unpure ${untracked(sign)}`));
         expect(temp!).toBe("unpure thoughts");
         sign("mind");
+        flush();
         expect(temp!).toBe("unpure thoughts");
       });
     });
@@ -201,11 +215,12 @@ describe("signal, effect and computed basics", () => {
         let count = 0;
         const a = signal(1);
         const b = signal(0);
-        effect(() => void (count += a()));
-        effect(() => {
+        renderEffect(() => void (count += a()));
+        renderEffect(() => {
           a(untracked(a) + b());
         });
         b(untracked(b) + 1);
+        flush();
         expect(count).toBe(3);
       });
     });
@@ -214,8 +229,8 @@ describe("signal, effect and computed basics", () => {
         let error: Error;
         const a = signal(0);
         const b = signal(0);
-        effect(() => void (a() + b()));
-        effect(() => {
+        renderEffect(() => void (a() + b()));
+        renderEffect(() => {
           try {
             a(1);
             throw new Error("test");
@@ -226,6 +241,7 @@ describe("signal, effect and computed basics", () => {
         expect(a()).toBe(1);
         expect(b()).toBe(0);
         a(2);
+        flush();
         expect(a()).toBe(2);
         expect(error!).toBeInstanceOf(Error);
         expect(error!.message).toBe("test");
@@ -235,8 +251,8 @@ describe("signal, effect and computed basics", () => {
       root(() => {
         let count = 0;
         const a = signal(0);
-        effect(() => void (count = a()));
-        effect(() => {
+        renderEffect(() => void (count = a()));
+        renderEffect(() => {
           a(1);
           a(0);
         });
@@ -250,12 +266,14 @@ describe("signal, effect and computed basics", () => {
       root(() => {
         let temp: string | undefined;
         const sign = signal("thoughts");
-        effect(() => {
+        renderEffect(() => {
           sign();
+          flush();
           onCleanup(() => (temp = "after"));
         });
         expect(temp).toBeUndefined();
         sign("mind");
+        flush();
         expect(temp).toBe("after");
       });
     });

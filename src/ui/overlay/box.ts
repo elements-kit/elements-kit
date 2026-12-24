@@ -15,6 +15,20 @@ export interface Point {
   y: number;
 }
 
+/** Which point of the box lands on (x, y), per axis — an {@link Align}.
+ * Unset is start. Pass an area's own `{ x: area.xalign, y: area.yalign }`. */
+export interface Origin {
+  readonly x?: Align;
+  readonly y?: Align;
+}
+
+/** Where a box goes: `origin` lands on (x, y). */
+export interface Position {
+  x: number;
+  y: number;
+  origin: Origin;
+}
+
 export interface ReadonlyBox {
   readonly x: number;
   readonly y: number;

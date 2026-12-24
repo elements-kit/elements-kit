@@ -17,7 +17,7 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 | Subpath | Exports | Stability |
 |---------|---------|-----------|
 | `elements-kit/for` | `For` — reactive keyed-list renderer | stable |
-| `elements-kit/signals` | Factories: `signal`, `computed`, `effect`, `effectScope`, `reactive`, `@reactive`. Helpers: `batch`, `untracked`, `trigger`, `onCleanup`, `resolve`. Predicates: `isSignal`, `isComputed`, `isEffect`, `isEffectScope`, `isReactive`. Brand symbols `SIGNAL` / `COMPUTED` / `EFFECT` / `EFFECT_SCOPE` — type-narrowing markers, not debug variants, no logging. Types: `Signal<T>`, `Computed<T>`, `MaybeReactive<T>`. | stable |
+| `elements-kit/signals` | Factories: `signal`, `computed`, `effect`, `renderEffect`, `effectScope`, `reactive`, `@reactive`. Helpers: `batch`, `flush`, `onFlush`, `untracked`, `trigger`, `onCleanup`, `resolve`. Errors: `errorBoundary`. Ownership: `getOwner`, `runWithOwner`, type `OwnerNode`. Predicates: `isSignal`, `isComputed`, `isEffect`, `isEffectScope`, `isReactive`. Brand symbols `SIGNAL` / `COMPUTED` / `EFFECT` / `EFFECT_SCOPE` — type-narrowing markers, not debug variants, no logging. Types: `Signal<T>`, `Computed<T>`, `MaybeReactive<T>`. | stable |
 | `elements-kit/attributes` | `@attributes`, `ATTRIBUTES`, `dispatchAttrChange`, `observedAttributes`; types `Attributes<T>`, `AttrChangeHandler<T>` | stable |
 | `elements-kit/custom-elements` | `defineElement` — strict registration with typed JSX via `CustomElementRegistry` augmentation; types `CustomElementRegistry`, `PublicPropKeys`, and the raw framework-agnostic extractors `PropertiesOf` / `AttributesOf` / `EventsOf`. | stable |
 | `elements-kit/slot` | `Slot` class, `@slot()` decorator, `SlotContent` type | stable |
@@ -31,14 +31,19 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 
 ## 3. Reactive model
 
-- **`signal<T>(value)`** — callable reader/writer. Reads inside reactive context subscribe. Writes notify synchronously.
-- **`computed<T>(fn)`** — lazy, memoized. Recomputes on read only when a tracked dependency has changed. Disposes internal subscriptions when it has no subscribers.
-- **`effect(fn)`** — eager. Runs immediately to collect deps, re-runs on every change. Returns stop function.
-- **`effectScope(fn)`** — groups nested effects; stop function disposes all.
-- **`batch(fn)`** — defers notifications until `fn` returns. Nested batches flush at outermost boundary.
-- **`untracked(signal | fn)`** — reads without subscribing.
+- **`signal<T>(value)`** — callable reader/writer. Reads inside reactive context subscribe. A write takes effect at once: the next read of the signal or of a computed over it sees the new value. Effects that read it are queued.
+- **`computed<T>(fn)`** — lazy, memoized. Recomputes on read only when a tracked dependency has changed. Disposes internal subscriptions when it has no subscribers. Owned by the effect, scope or computed that creates it: once that owner is disposed or re-runs, it keeps its last value and stops updating.
+- **`renderEffect(fn)`** — what the library writes the DOM with; for code that can't wait for an `effect`. Runs immediately to collect deps; later runs are queued and happen on a microtask, once per effect however many writes came before. Returns stop function. A function `fn` returns is registered as a cleanup, as with `onCleanup`; any other value is ignored.
+- **`effect(fn)`** — the one to use by default. In a flush it runs after every `renderEffect`, so it measures and focuses an up-to-date DOM. JSX bindings, `For` and hydration are render effects. Its first run waits for the flush too, so it sees the element filled and, if mounted in the same tick, in the document.
+- **`effectScope(fn)`** — groups nested effects; stop function disposes all. Not a tracking context: reads in `fn` subscribe nothing, including an enclosing effect.
+- **`batch(fn)`** — deprecated: write directly, before any `flush()`. Holds queued effects until `fn` returns, also across a `flush()` called inside. Queued effects still run on the microtask, not when the batch ends.
+- **`flush()`** — runs queued effects now. No-op while a flush, a batch, an effect, a computed or a cleanup is running: the effects then run on the microtask. Call it before reading DOM or state that an effect produces from a write on the previous line.
+- **`onFlush(fn)`** — runs `fn` once on a microtask, after the pending flush; `flush()` works inside it. For one step after a write, also from inside an effect. Not owned; still runs after an error; inert during a server render.
+- **`untracked(signal | fn)`** — reads without subscribing. Ownership is kept: an effect created inside still belongs to the surrounding owner.
 - **`trigger(signal)`** — manual notify for in-place mutations when the reference did not change.
-- **`onCleanup(fn)`** — registers teardown in the current reactive context (`effect`, `effectScope`, or `computed`). Inside an effect/scope: runs before re-execution and on disposal. Inside a computed: runs before re-evaluation and when the last subscriber is released. Valid at any call depth.
+- **`onCleanup(fn)`** — registers teardown on the current owner (`effect`, `effectScope`, or `computed`). Inside an effect/scope: runs before re-execution and on disposal. Inside a computed: runs before re-evaluation and when the last subscriber is released. Valid at any call depth. Order: §6.
+- **`getOwner()`** / **`runWithOwner(owner, fn)`** — the owner is the effect, scope or computed currently running; whatever is created while it runs is disposed with it. `runWithOwner` runs `fn` under another owner with tracking off. `runWithOwner(undefined, fn)` creates things with no owner: they live until stopped by hand. This is how `render`, `scope` and `<dom-lifecycle>` detach.
+- **`errorBoundary(fn, fallback)`** — returns an accessor for what `fn` returns, or for `fallback(error, reset)` while something created in `fn` is failing. `error()` is the latest error; `reset()` runs what failed again.
 - **`@reactive()`** — field decorator backing a class property with a `signal` transparently (no `()` at access sites).
 - **`reactive(source?)`** — decorator factory. No args = plain signal-backed field. Pass `(self) => Signal<Value> | Computed<Value>` for a custom source, e.g. `@reactive((s) => computed(() => s.#items().length))` for a read-only derived field. Computed-backed fields are non-writable; assignment throws.
 - **`resolve<T>(value: MaybeReactive<T>): T`** — unwrap a value-or-reader. Calls it if reactive (subscribing in the current context); returns as-is otherwise. Use at API boundaries that accept either shape.
@@ -46,14 +51,23 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 
 **Equality**: identity comparison (`===`). Mutating without replacing the reference requires `trigger()`.
 
-**Error handling**: exceptions thrown inside an effect bubble synchronously out of the write that triggered it. The library does not catch. A throwing cleanup does not block sibling cleanups — each `onCleanup` callback runs independently.
+**Error handling**:
+
+- A `renderEffect` that throws on its first run is stopped, and the error throws from `renderEffect()`. On a later run, and on every run of an `effect`, the error is thrown from the flush: from `flush()` if you called it, otherwise as an uncaught error on the microtask. The write itself never throws.
+- An error that no `errorBoundary` takes ends that flush. Effects still waiting are skipped, and each runs again on its next change. An `effect` still owed its first run gets it in the next flush. Writes are kept.
+- Inside an `errorBoundary` an effect's or computed's error goes to its fallback instead: it is not thrown and every other effect keeps running.
+- A computed that throws rethrows the same error on every read until a dependency changes. If it loses its last subscriber, the next read computes again.
+- A throwing cleanup does not block sibling cleanups — each `onCleanup` callback runs. The first error is thrown after the rest have run, also inside an `errorBoundary`; later ones are uncaught errors.
+- An `effectScope` whose setup throws disposes what it created, then rethrows.
 
 **Effect & notification ordering**:
 
-- Writes notify synchronously in write order. Computeds re-evaluate lazily on the next read; effects re-run eagerly.
-- Within a `batch`, all writes complete before any subscriber is notified. Nested batches flush at the outermost boundary.
-- An effect that writes a dep it read (directly, or via a child effect or computed) runs again right after it finishes if that dep changed, so it sees the new value. It repeats until its deps settle; there is no loop guard, so an effect that writes a new value every run overflows the stack. A body that throws isn't re-run; its error propagates.
-- Nested effects flush outer-first. Disposing an outer `effectScope` disposes all nested effects in registration order.
+- Computeds re-evaluate lazily on the next read, also right after a write. Effects re-run in the next flush: on a microtask, or at `flush()`.
+- Several writes before a flush run each effect once, with the latest values.
+- An effect that writes a dep it read (directly, or via a child effect or computed) is queued again if that dep changed, and runs later in the same flush. It repeats until its deps settle. A body that throws isn't queued again.
+- A flush that has gone over its queues 100,000 times never settles. It throws `An effect keeps changing what it reads` and ends like any uncaught error, but effects still owed a first run wait for the next write or `flush()`. A boundary does not take this one.
+- A flush repeats two steps until nothing is queued: all render effects, including those they queue; then the effects waiting at that point. What those queue belongs to the next round, so an effect can read a signal another one just wrote before the DOM shows it.
+- Nested effects flush outer-first. So an `effect` holding a queued `renderEffect` runs along with the render effects. Disposal order: §6.
 
 **Performance guarantees**:
 
@@ -90,34 +104,36 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 - Inheritance merges maps; subclass entries override. `observedAttributes(cls)` resolves the final set.
 - `@reactive()` on instance fields backs them with signals; works in both plain classes and `HTMLElement` subclasses.
 - No constructor-mounted rendering. Mount in `connectedCallback`, dispose in `disconnectedCallback`.
-- `render(target, setup)` (`elements-kit/render`) runs `setup` inside a detached `effectScope`, appends the returned node to `target`, and returns an `unmount` thunk. Effects, `onCleanup` callbacks and reactive reads inside `setup` bind to that scope. Store the thunk on the instance; call it from `disconnectedCallback` to remove the node, run its `Symbol.dispose` hook, and tear down every registered effect.
+- `render(target, setup)` (`elements-kit/render`) runs `setup` inside a detached `effectScope`, appends the returned node to `target`, and returns an `unmount` thunk. Effects, `onCleanup` callbacks and reactive reads inside `setup` bind to that scope. Store the thunk on the instance; call it from `disconnectedCallback` to remove the node and end everything created inside `setup`.
 
 ### 5a. Store pattern
 
 - A **store** is a class with `@reactive` (and optionally `computed`) fields — no `render()`, no DOM. Subscribers (custom elements, React components, effects) share the instance and stay in sync.
-- Caller owns lifetime — typically module-scope singletons or per-feature instances. Writes fire readers synchronously; group with `batch`.
+- Caller owns lifetime — typically module-scope singletons or per-feature instances. Writes queue the effects that read them; one flush runs each once.
 
 ### 5b. React integration
 
-- **`useSignal(reader)`** — `reader` is `Signal<T>`, `Computed<T>`, or `() => T`. Subscribes via `useSyncExternalStore`; re-renders on identity change.
-- **`useScope(callback)`** — `effectScope` tied to component lifetime; disposes on unmount. StrictMode-safe: scope is held in a ref, second pass reuses it.
+- **`useSignal(reader)`** — `reader` is `Signal<T>`, `Computed<T>`, or `() => T`. Subscribes via `useSyncExternalStore`; re-renders on identity change. React hears of a change inside the write, not at the flush, so a controlled input keeps its caret.
+- **`useScope(callback)`** — `effectScope` tied to component lifetime; disposes on unmount. If React cleans up the component and shows it again (StrictMode, `<Activity>`), the callback runs again in a new scope.
 - Signals used purely in JSX (outside React) update the DOM directly and do not cause React re-renders. Only `useSignal` bridges into React's render pipeline.
 
 ### 5c. `For` reconciliation
 
-- Signature: `<For each={array | Signal<array>} by={(item, index) => key}>{(item, index) => child}</For>`.
-- Keys must be unique. Duplicates produce undefined reordering.
-- On change: existing keys reuse their nodes (no teardown). New keys mount, missing keys unmount, moves reorder in place.
+- Signature: `<For each={array | Signal<array>} by={(item, index) => key}>{(item, index) => child}</For>`. `by` gets the plain item; `children` gets `item()` and `index()`.
+- An `each` of `undefined` shows nothing.
+- Keys must be unique. Items sharing a key each get a row, matched in order.
+- On change: new rows are built first, so if one throws the DOM is untouched. Existing keys keep their nodes, and `item()` / `index()` return the new values. New keys mount, missing keys unmount, moves reorder in place.
 - Render callback runs once per key inside its own `effectScope`; `onCleanup` and nested effects fire when the key leaves `each` or the list unmounts.
 - The render callback is **not** a tracking context — wrap reactive reads in `() => signal()` inside returned JSX for per-row live bindings.
-- Complexity: O(n + m), udomdiff-style.
+- Two steps: `mapRows` ([src/map-rows.ts](src/map-rows.ts)) keeps the rows and their scopes, then `For` puts their nodes in order. Hydration uses the same steps and only supplies the server's nodes.
+- Complexity: O(n + m).
 
 ### 5d. Slot semantics
 
 - `Slot` reserves a DOM region with two comment-node markers. No wrapper element.
 - `slot.get(...content)` mounts the markers and returns the region as a fragment (optional default content); `slot.current()` extracts and returns the current content; `slot.set(...content)` replaces it; `slot.clear()` removes it. Content follows native `append()` semantics (`Node` or string).
 - Content passed to `set()` before mount is buffered and flushed on the first `get()`.
-- `clear()` disposes reactive children (their `Symbol.dispose`) before removing them.
+- Removed content isn't disposed and can be shown again: its owner ends it, or `Symbol.dispose` when it has none.
 - The `@slot()` field decorator exposes a `Slot` as a plain property: reading places the region, assigning fills it (`null` clears). For imperative/vanilla consumers filling a custom element's slots from outside elements-kit JSX.
 
 ### 5e. Attribute reflection
@@ -131,7 +147,8 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 1. Helpers that allocate a resource register teardown via `onCleanup` (works inside `effect` / `effectScope` / `computed`).
 2. Helpers returning composite objects implement `[Symbol.dispose]` for explicit / `using` teardown. Helpers returning raw `Signal<T>` / `Computed<T>` rely **only** on `onCleanup` — core reactive types must not carry `Symbol.dispose`.
 3. When no enclosing `effectScope` exists, the caller owns cleanup via the `effectScope` disposer or by explicitly disposing the `Disposable`.
-4. **Disposal order is LIFO, depth-first reverse.** When an effect or scope tears down, its child effects and scopes dispose **before** the parent's own `onCleanup` callbacks fire, and siblings dispose in **reverse creation order**. The same order applies on effect re-run: previous-run cleanups fire deepest-first, then the body re-executes. Helpers can rely on this when ordering resource release (a child observing a resource its parent owns can safely use the parent's state in its cleanup).
+4. **An element belongs to the owner running when it was created**, not to its DOM position: moving it between slots never disposes it. The inserts done by `render`, `Slot` and `For` run with no owner, so what a `connectedCallback` builds is not tied to an effect that happened to be running. An event handler gets no special treatment: it has no owner when a user triggers the event, and the effect's when an effect dispatches it. `For` rows belong to the owner of the list. When JSX sets a property from a signal, what the setter creates belongs to that property's effect and ends at the next change; an element created directly in the setter gets no owner, so a setter can build it once and keep it. The setter's reads aren't tracked.
+5. **Disposal order is LIFO, depth-first reverse.** When an effect or scope tears down, its child effects and scopes dispose **before** the parent's own `onCleanup` callbacks fire, and siblings dispose in **reverse creation order**. The same order applies on effect re-run: previous-run cleanups fire deepest-first, then the body re-executes. Helpers can rely on this when ordering resource release (a child observing a resource its parent owns can safely use the parent's state in its cleanup).
 
 ### 6a. Scope contract at element boundaries
 
@@ -139,7 +156,7 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 
 | Boundary | Auto-scoped? | Disposed when |
 |----------|--------------|---------------|
-| Function component body (`(props) => <el/>`) | ✓ — inside `createElement` | The returned element is disposed (via `disposeElement` or an enclosing scope teardown). |
+| Function component body (`(props) => <el/>`) | ✓ — inside `createElement` | The owner that created it is disposed or re-runs. `Symbol.dispose` or `disposeElement` ends it sooner. Created with no owner (module top level, event handler, timer), it runs until then, or until the element it was made into a child of ends. `Slot`, `For` and `render` never end it. |
 | Intrinsic / class element (`<div/>`, `<MyClass/>`) | ✓ — inside `createElement` | Same as above. |
 | Fragment (`<>...</>`) | ✓ — via the surrounding `createElement` call the JSX transform emits | The fragment's disposables fire through the enclosing scope. |
 | Per-child and reactive-child slots (e.g. `{() => signal()}`) | ✓ — each slot owns a scope | The slot is replaced or its parent is disposed. |
@@ -180,26 +197,30 @@ Canonical definitions in §3. Quick references:
 
 - **Signal** — callable reactive container; reads subscribe, writes notify.
 - **Computed** — callable read-only, lazy + cached derivation.
-- **Effect** — eager tracking side effect; re-runs on change.
+- **Effect** — tracking side effect; runs once the DOM is updated, and again on change. Also the general word for both kinds.
+- **Render effect** — effect that updates the DOM; first run right away, later runs before every plain effect.
 - **Effect scope** — group disposer; lifetime parent for nested effects and `onCleanup`.
+- **Owner** — the effect, effect scope or computed that was running when something was created; disposing it disposes what it owns.
+- **Flush** — one pass that runs every queued effect; scheduled on a microtask by a write.
+- **Error boundary** — owner made by `errorBoundary` that shows a fallback while something inside it is failing.
 - **Store** — class of `@reactive` fields. State only, no DOM.
 - **Component** — class with `render()` returning an `Element`.
 - **Custom element** — `HTMLElement` subclass, optionally with `@attributes` / `@reactive`.
 - **Slot** — comment-marker DOM region managed by the `Slot` class.
 - **Live binding** — text or attribute that tracks a signal/computed without re-rendering its surroundings.
-- **Brand symbol** — `Symbol()` stamped on a function so `isSignal` / `isComputed` / `isEffect` / `isEffectScope` narrow by identity, not shape.
+- **Brand symbol** — `Symbol.for()` key stamped on a function so `isSignal` / `isComputed` / `isEffect` / `isEffectScope` narrow by identity, not shape.
 
 ## 11. Server rendering & hydration
 
 Two subpaths: `elements-kit/server` ([src/server/](src/server/)) and `elements-kit/hydrate` ([src/hydrate/](src/hydrate/)). No compiler — the same runtime JSX drives three renderers, dispatched through a single check in `createElement` ([src/jsx-runtime/renderer.ts](src/jsx-runtime/renderer.ts)): default DOM, server string emission, hydrate claim mode. Server code never reaches client bundles; each subpath tree-shakes independently.
 
-**Server render is a one-shot snapshot.** `renderToStream(() => <App/>)` / `renderToString(() => <App/>)` take a **thunk** (JSX evaluates eagerly — the renderer must install first). Signal/computed reads unwrap once via `untracked`; **effects do not run** (`effect()` is inert during server render); `on:` handlers and `ref` are skipped; `innerHTML` throws. Runs in any JS runtime — Node, edge/Workers — no DOM, no shims.
+**Server render is a one-shot snapshot.** `renderToStream(() => <App/>)` / `renderToString(() => <App/>)` take a **thunk** (JSX evaluates eagerly — the renderer must install first). Signal/computed reads unwrap once via `untracked`; **effects do not run** (`effect()`, `renderEffect()` and `onFlush()` are inert during server render); `on:` handlers and `ref` are skipped; `innerHTML` throws. Runs in any JS runtime — Node, edge/Workers — no DOM, no shims.
 
 **Streaming is in-order.** HTML preceding an async insertion point (`promise` / `async` reactive values as children) flushes immediately; the stream awaits the value, emits it, continues. Resolved values serialize into `<script type="application/json" id="ek-data">` (render-order ids) at stream end. Rejections abort the stream — no swallowing.
 
 **Marker contract.** The server emits the client runtime's own comment markers: dynamic children as `<!--{-->…<!--}-->` (Slot pairs, §5d) and lists as `<!--<For>-->` / `<!--[key]-->…<!--[/key]-->` / `<!--</For>-->` (§5c). These markers are how the claim pass locates live-binding boundaries.
 
-**Hydration re-executes, then claims.** `hydrate(container, () => <App/>)` runs the component tree in claim mode: jsx calls produce descriptors (JSX evaluates children-first, so DOM walking is deferred), then a top-down walk adopts existing nodes — static elements/text keep identity, `on:` handlers attach, reactive props re-apply through `applyProps`, dynamic children bind live Slots to the claimed markers, `For` adopts per-key entry ranges (`For.hydrateRange`). Closures are recreated by re-execution — nothing is deserialized. Returns `{ dispose }`; teardown follows §6.
+**Hydration re-executes, then claims.** `hydrate(container, () => <App/>)` runs the component tree in claim mode: jsx calls produce descriptors (JSX evaluates children-first, so DOM walking is deferred), then a top-down walk adopts existing nodes — static elements/text keep identity, `on:` handlers attach, reactive props re-apply through `applyProps`, dynamic children bind live Slots to the claimed markers, `For` adopts per-key row ranges (`For.follow`). Closures are recreated by re-execution — nothing is deserialized. Returns `{ dispose }`; teardown follows §6.
 
 - **Mismatch**: the affected subtree renders fresh and replaces the server node; `options.onMismatch` reports it (no `console.*` in src/).
 - **Async children**: pending `promise`/`async` instances are **seeded** from ek-data (walk-order ids match the server's emit-order ids) — the serialized value shows immediately and the instance's own settlement overwrites it (stale-while-revalidate). Without ek-data, server content stays visible until the client value settles.

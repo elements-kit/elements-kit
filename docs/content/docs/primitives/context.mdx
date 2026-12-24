@@ -46,16 +46,16 @@ Walks up from `consumer` (across open shadow boundaries) and returns the first r
 The consumer must be in the DOM tree at call time. Inside a JSX `ref` callback the element has not yet been inserted, so a synchronous `getContext(el, …)` returns `undefined`. Defer the lookup to mount time with [`<dom-lifecycle>`](/components/dom-lifecycle/):
 
 ```tsx
-import { signal } from "elements-kit/signals";
+import { computed, signal } from "elements-kit/signals";
 import { getContext } from "elements-kit/utilities/context";
 import "elements-kit/utilities/dom-lifecycle";
 
 function ThemedButton() {
-  const theme = signal<"light" | "dark" | undefined>(undefined);
+  const theme = signal<(() => "light" | "dark") | undefined>(undefined);
   return (
-    <button data-theme={() => theme() ?? "light"}>
+    <button data-theme={computed(() => theme()?.() ?? "light")}>
       <dom-lifecycle
-        onConnect={(el) => theme(getContext<"light" | "dark">(el, THEME))}
+        onConnect={(el) => theme(getContext<() => "light" | "dark">(el, THEME))}
       />
       Click
     </button>
@@ -94,12 +94,12 @@ import { getContext } from "elements-kit/utilities/context";
 import "elements-kit/utilities/dom-lifecycle";
 
 function ThemeBadge() {
-  const theme = signal<"light" | "dark" | undefined>(undefined);
+  const theme = signal<(() => "light" | "dark") | undefined>(undefined);
   return (
     <dom-lifecycle
-      onConnect={(el) => theme(getContext<"light" | "dark">(el, THEME))}
+      onConnect={(el) => theme(getContext<() => "light" | "dark">(el, THEME))}
     >
-      <span>{() => theme() ?? "light"}</span>
+      <span>{() => theme()?.() ?? "light"}</span>
     </dom-lifecycle>
   );
 }

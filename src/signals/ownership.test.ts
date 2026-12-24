@@ -1,14 +1,34 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   batch,
   computed,
-  effect,
+  renderEffect,
   effectScope,
+  flush,
   onCleanup,
   signal,
   untracked,
-} from "./lib";
+} from "./index";
+import type { Signal } from "./index";
 import { scope } from "./scope";
+
+// Run what a test left queued, so it does not reach the next one.
+afterEach(() => {
+  try {
+    flush();
+  } catch {
+    // a leftover throwing effect must not fail the hook
+  }
+});
+
+/** A signal whose writes flush at once; reads pass through. */
+function flushing<T>(s: Signal<T>) {
+  return ((...args: [] | [T]) => {
+    if (args.length === 0) return s();
+    s(args[0] as T);
+    flush();
+  }) as Signal<T>;
+}
 
 describe("roots", () => {
   // root(fn): effectScope whose body gets its own dispose; an early dispose
@@ -40,6 +60,7 @@ describe("roots", () => {
 
     expect(memo).toHaveBeenCalledTimes(1);
     $x(50);
+    flush();
     expect(memo).toHaveBeenCalledTimes(1);
   });
 
@@ -56,9 +77,9 @@ describe("roots", () => {
     const fx = vi.fn();
 
     const stopEffect = root((dispose) => {
-      effect(() => {
+      renderEffect(() => {
         $x();
-        root(() => void effect(() => fx($x())));
+        root(() => void renderEffect(() => fx($x())));
       });
       return dispose;
     });
@@ -69,6 +90,7 @@ describe("roots", () => {
     stopEffect();
 
     $x(10);
+    flush();
     expect(fx).not.toHaveBeenCalledWith(10);
     expect(fx).toHaveBeenCalledTimes(1);
   });
@@ -85,6 +107,7 @@ describe("roots", () => {
 
     expect(body).toHaveBeenCalledTimes(1);
     $x(1);
+    flush();
     expect(body).toHaveBeenCalledTimes(1);
   });
 
@@ -115,7 +138,7 @@ describe("onCleanup order", () => {
     const disposeC = vi.fn();
 
     const stopEffect = root((dispose) => {
-      effect(() => {
+      renderEffect(() => {
         onCleanup(disposeA);
         onCleanup(disposeB);
         onCleanup(disposeC);
@@ -134,12 +157,12 @@ describe("onCleanup order", () => {
     const dispose = vi.fn();
 
     root(() => {
-      effect(() => {
+      renderEffect(() => {
         onCleanup(dispose);
       });
 
       const stopEffect = root((dispose) => {
-        effect(() => {});
+        renderEffect(() => {});
         return dispose;
       });
 
@@ -155,12 +178,12 @@ describe("onCleanup order", () => {
     let calls = 0;
 
     const stopEffect = root((dispose) => {
-      effect(() => {
+      renderEffect(() => {
         onCleanup(() => disposeParent(++calls));
-        effect(() => {
+        renderEffect(() => {
           onCleanup(() => disposeA(++calls));
         });
-        effect(() => {
+        renderEffect(() => {
           onCleanup(() => disposeB(++calls));
         });
       });
@@ -180,16 +203,16 @@ describe("onCleanup order", () => {
     const dispose = root((dispose) => {
       root(() => {
         onCleanup(() => disposals.push("SUBTREE 1"));
-        effect(() => onCleanup(() => disposals.push("+A1")));
-        effect(() => onCleanup(() => disposals.push("+B1")));
-        effect(() => onCleanup(() => disposals.push("+C1")));
+        renderEffect(() => onCleanup(() => disposals.push("+A1")));
+        renderEffect(() => onCleanup(() => disposals.push("+B1")));
+        renderEffect(() => onCleanup(() => disposals.push("+C1")));
       });
 
       root(() => {
         onCleanup(() => disposals.push("SUBTREE 2"));
-        effect(() => onCleanup(() => disposals.push("+A2")));
-        effect(() => onCleanup(() => disposals.push("+B2")));
-        effect(() => onCleanup(() => disposals.push("+C2")));
+        renderEffect(() => onCleanup(() => disposals.push("+A2")));
+        renderEffect(() => onCleanup(() => disposals.push("+B2")));
+        renderEffect(() => onCleanup(() => disposals.push("+C2")));
       });
 
       onCleanup(() => disposals.push("ROOT"));
@@ -241,14 +264,15 @@ describe("re-entrant dispose from cleanup", () => {
           }
           return current;
         });
-        effect(() => void memo());
+        renderEffect(() => void memo());
       });
 
       version(1);
+      flush();
       expect(cleanups).toBe(1);
     });
 
-    it("with several cleanups, each runs once, in registration order", () => {
+    it("with several cleanups, each runs once, newest first; the re-entrant dispose runs the owner's cleanup mid-way", () => {
       const version = signal(0);
       const log: string[] = [];
 
@@ -265,12 +289,13 @@ describe("re-entrant dispose from cleanup", () => {
           }
           return current;
         });
-        effect(() => void memo());
+        renderEffect(() => void memo());
         onCleanup(() => log.push("root"));
       });
 
       version(1);
-      expect(log).toEqual(["a", "b", "root", "c"]);
+      flush();
+      expect(log).toEqual(["c", "b", "root", "a"]);
     });
 
     it("same for an effect: a cleanup disposing the scope runs once", () => {
@@ -278,7 +303,7 @@ describe("re-entrant dispose from cleanup", () => {
       let cleanups = 0;
 
       root((dispose) => {
-        effect(() => {
+        renderEffect(() => {
           const current = version();
           if (current === 0) {
             onCleanup(() => {
@@ -290,6 +315,7 @@ describe("re-entrant dispose from cleanup", () => {
       });
 
       version(1);
+      flush();
       expect(cleanups).toBe(1);
     });
 
@@ -308,16 +334,17 @@ describe("re-entrant dispose from cleanup", () => {
           }
           return current;
         });
-        effect(() => void memo());
+        renderEffect(() => void memo());
       });
 
-      expect(() => {
-        version(1);
-      }).toThrow("cleanup boom");
+      version(1);
+      expect(() => flush()).toThrow("cleanup boom");
       expect(runs).toBe(1);
 
       version(2);
+      flush();
       version(3);
+      flush();
       expect(runs).toBe(1);
     });
   });
@@ -347,12 +374,13 @@ describe("reads after dispose", () => {
     let dispose!: () => void;
     root((d) => {
       dispose = d;
-      effect(() => void doubled());
+      renderEffect(() => void doubled());
     });
     const evalsObserved = evals;
 
     dispose();
     count(5);
+    flush();
     expect(doubled()).toBe(10);
     expect(evals).toBe(evalsObserved + 1);
   });
@@ -437,29 +465,29 @@ describe("garbage collection", () => {
 });
 
 describe("cleanup order on dispose", () => {
-  // scope() detaches from the enclosing scope, so its cleanup doesn't run here.
+  // scope() has no owner: only its own stop function ends it.
   it("a nested scope() isn't disposed with its parent", () => {
     const order: string[] = [];
     const [, dispose] = scope(() => {
       onCleanup(() => order.push("A"));
       onCleanup(() => order.push("B"));
       scope(() => onCleanup(() => order.push("C")));
-      effect(() => onCleanup(() => order.push("D")));
+      renderEffect(() => onCleanup(() => order.push("D")));
     });
     dispose();
-    expect(order).toEqual(["D", "A", "B"]);
+    expect(order).toEqual(["D", "B", "A"]);
   });
 
-  it("children first (reverse creation), then the owner's cleanups in registration order", () => {
+  it("children first (reverse creation), then the owner's cleanups newest first", () => {
     const order: string[] = [];
     const dispose = effectScope(() => {
       onCleanup(() => order.push("A"));
       onCleanup(() => order.push("B"));
       effectScope(() => onCleanup(() => order.push("C")));
-      effect(() => onCleanup(() => order.push("D")));
+      renderEffect(() => onCleanup(() => order.push("D")));
     });
     dispose();
-    expect(order).toEqual(["D", "C", "A", "B"]);
+    expect(order).toEqual(["D", "C", "B", "A"]);
   });
 });
 
@@ -470,7 +498,7 @@ describe("tabbed view ownership", () => {
 
   /** An effect whose apply step runs untracked. */
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {
-    return effect(() => {
+    return renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });
@@ -517,11 +545,11 @@ describe("tabbed view ownership", () => {
     const frames = () => log.filter((e) => /^(tab1:|render:)/.test(e));
     const panel = () => log.filter((e) => e.startsWith("panel:"));
     return {
-      tab,
-      counter,
-      label,
-      theme,
-      show,
+      tab: flushing(tab),
+      counter: flushing(counter),
+      label: flushing(label),
+      theme: flushing(theme),
+      show: flushing(show),
       log,
       frames,
       panel,
@@ -641,6 +669,7 @@ describe("tabbed view ownership", () => {
         t.tab(2);
         t.theme("dark");
       });
+      flush();
       expect(t.log.filter((e) => e.startsWith("header:"))).toEqual([
         "header:light/1",
         "header:dark/2",
@@ -657,6 +686,7 @@ describe("tabbed view ownership", () => {
         t.tab(2);
         t.tab(3);
       });
+      flush();
       // Only the final frame is built; tab 2 never existed.
       expect(count(t.log, "render:tab2")).toBe(0);
       expect(t.log.some((e) => e.startsWith("tab2:"))).toBe(false);
@@ -726,7 +756,9 @@ describe("tabbed view ownership", () => {
       });
       expect(log).toEqual(["data:idle", "panel:closed", "show:false"]);
       go(true);
+      flush();
       show(true);
+      flush();
       expect(log.filter((e) => e.startsWith("panel:"))).toEqual([
         "panel:closed",
         "panel:open:D",
@@ -760,19 +792,23 @@ describe("tabbed view ownership", () => {
       expect(log).toEqual(["show:false", "unmounted"]);
 
       mounted(true);
+      flush();
       expect(log.slice(2)).toEqual(["hidden", "mounted"]);
 
       show(true);
+      flush();
       expect(log.slice(4)).toEqual(["show:true", "details:true"]);
 
       // Unmount: the child also depends on `details`, which changes too —
       // it must be disposed by its parent's re-run, not run on `false`.
       const before = childRuns;
       mounted(false);
+      flush();
       expect(childRuns).toBe(before);
       expect(log.slice(6)).toEqual(["unmounted"]);
 
       show(false);
+      flush();
       expect(childRuns).toBe(before);
       expect(log.slice(7)).toEqual(["show:false"]);
       dispose();
@@ -795,7 +831,7 @@ describe("tabbed view ownership", () => {
         applyEffect(both, (v) => void log.push(`both:${v}`));
       }
     });
-    return { a, b, log, dispose };
+    return { a: flushing(a), b: flushing(b), log, dispose };
   }
 
   describe("independent writes", () => {
@@ -822,6 +858,7 @@ describe("tabbed view ownership", () => {
         p.a(2);
         p.b(2);
       });
+      flush();
       expect(p.log.filter((e) => e.startsWith("both:"))).toEqual([
         "both:a0|b0",
         "both:a1|b0",

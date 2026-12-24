@@ -1,4 +1,4 @@
-import { effect, onCleanup, signal, type Signal } from "../signals";
+import { renderEffect, onCleanup, signal, type Signal } from "../signals";
 import { Slot } from "../slot";
 import { HMR_CELLS_SLOT, HMR_SLOT } from "../integrations/hmr-slot";
 import { createElement } from "./element";
@@ -66,7 +66,7 @@ export function createHotElement(
   const cell = cellFor(type);
   const slot = new Slot();
 
-  effect(() => {
+  renderEffect(() => {
     const node = createElement(cell() as JSX.ElementType, allProps);
     // Read the disposer before `set`: inserting a DocumentFragment moves its
     // children out and leaves the fragment — and its `Symbol.dispose` — empty,

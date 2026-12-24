@@ -31,9 +31,10 @@ export {
   WINDOW_BOX,
   ElementBox,
   MarginBox,
+  type Origin,
   type ReadonlyBox,
 } from "./box.ts";
-export { OverlayBox, type Origin } from "./overlay.ts";
+export { OverlayBox } from "./overlay.ts";
 export {
   Align,
   MutableArea,

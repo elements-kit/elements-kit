@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { effect, effectScope, isReactive, signal } from "@/signals/index.ts";
+import {
+  renderEffect,
+  effectScope,
+  flush,
+  isReactive,
+  signal,
+} from "@/signals/index.ts";
 import { createElementRect, type ElementRect } from "./element-rect.ts";
 
 const live: Array<() => void> = [];
@@ -19,7 +25,7 @@ const make = (target: Parameters<typeof createElementRect>[0]) => {
 const watch = (rect: ElementRect) => {
   const seen = { x: 0, y: 0, width: 0, height: 0 };
   live.push(
-    effect(() => {
+    renderEffect(() => {
       seen.x = rect.x();
       seen.y = rect.y();
       seen.width = rect.width();
@@ -81,6 +87,7 @@ describe("createElementRect", () => {
 
     gbcr.mockReturnValue(box(5, 15, 200, 80));
     ro.fire([{ target: el }]);
+    flush();
 
     expect(seen).toEqual({ x: 5, y: 15, width: 200, height: 80 });
   });
@@ -97,6 +104,7 @@ describe("createElementRect", () => {
         borderBoxSize: [{ inlineSize: 100, blockSize: 50 }] as unknown as readonly ResizeObserverSize[],
       },
     ]);
+    flush();
 
     expect(seen).toEqual({ x: 10, y: 20, width: 100, height: 50 });
   });
@@ -108,6 +116,7 @@ describe("createElementRect", () => {
     // The element moves without changing size — ResizeObserver stays silent.
     gbcr.mockReturnValue(box(30, 50));
     window.dispatchEvent(new Event("resize"));
+    flush();
 
     expect(seen.x).toBe(30);
   });
@@ -122,6 +131,7 @@ describe("createElementRect", () => {
     gbcr.mockReturnValue(box(0, 40));
     // `scroll` does not bubble; a capture-phase listener on window still sees it.
     scroller.dispatchEvent(new Event("scroll"));
+    flush();
 
     expect(seen.y).toBe(40);
   });
@@ -132,6 +142,7 @@ describe("createElementRect", () => {
 
     gbcr.mockReturnValue(box(0, 40));
     document.dispatchEvent(new Event("scroll"));
+    flush();
 
     expect(seen.y).toBe(40);
   });
@@ -160,6 +171,7 @@ describe("createElementRect", () => {
 
     gbcr.mockReturnValue(box(0, 40));
     scroller.dispatchEvent(new Event("scroll"));
+    flush();
 
     expect(seen.y).toBe(40);
   });
@@ -169,7 +181,7 @@ describe("createElementRect", () => {
     const rect = make(el);
     let runs = 0;
     live.push(
-      effect(() => {
+      renderEffect(() => {
         rect.width();
         runs++;
       }),
@@ -189,6 +201,7 @@ describe("createElementRect", () => {
     expect(seen).toEqual({ x: 1, y: 2, width: 3, height: 4 });
 
     target(b);
+    flush();
 
     expect(seen).toEqual({ x: 10, y: 20, width: 30, height: 40 });
   });
@@ -200,6 +213,7 @@ describe("createElementRect", () => {
     expect(ro.created).toBe(1);
 
     target(document.createElement("div"));
+    flush();
 
     expect(ro.created).toBe(2);
     expect(ro.disconnects).toEqual([0]);
@@ -228,7 +242,7 @@ describe("createElementRect: tracks only while read", () => {
     const { el, gbcr } = element(box(0, 10));
     const rect = make(el);
 
-    effect(() => void rect.y())();
+    renderEffect(() => void rect.y())();
     gbcr.mockClear();
     document.body.dispatchEvent(new Event("scroll"));
     window.dispatchEvent(new Event("resize"));
@@ -240,7 +254,7 @@ describe("createElementRect: tracks only while read", () => {
   it("measures fresh when a reader returns", () => {
     const { el, gbcr } = element(box(0, 10));
     const rect = make(el);
-    effect(() => void rect.y())();
+    renderEffect(() => void rect.y())();
 
     // Moved while nobody read it: no event reached it.
     gbcr.mockReturnValue(box(0, 70));
@@ -277,6 +291,7 @@ describe("createElementRect: dispose", () => {
     rect[Symbol.dispose]();
     gbcr.mockReturnValue(box(30, 50));
     window.dispatchEvent(new Event("resize"));
+    flush();
 
     expect(seen.x).toBe(100);
     expect(rect.x()).toBe(100);
@@ -286,7 +301,7 @@ describe("createElementRect: dispose", () => {
     const ro = fakeObserver();
     const stop = effectScope(() => {
       const rect = createElementRect(document.createElement("div"));
-      effect(() => void rect.x());
+      renderEffect(() => void rect.x());
     });
 
     stop();

@@ -173,8 +173,26 @@ Edges are coordinates, never insets: `ymax` is where the bottom edge is, not how
 Per axis, the aligned point lands on the area's line: `min` at 0, `max` at 1, `min + (max − min) · align` between. `OverlayBox` shifts itself back by `align × its own size` in CSS, so the box lands without being measured. A free axis — no align, or a centre without both edges — is left alone.
 
 ```ts
-effect(() => place(overlay, area));
+place(overlay, area);
 ```
+
+`place` sets the box's `x`, `y` and `origin` to computeds. Only the axes the area sets when you call it: a free one keeps the value you gave it. It returns a function that stops following; the box then stays where it is. In a component or an effect, that happens by itself when it ends.
+
+```ts
+const unplace = place(overlay, area);
+unplace();
+```
+
+The box reads them just before it shows — opened from a handler, an effect or a batch — and follows them while open. Closed, it follows nothing: scrolling costs nothing.
+
+You can set them yourself too: each takes a plain value, a signal or a computed, and the last one set wins.
+
+```ts
+overlay.x = 100;
+overlay.y = computed(() => anchor.ymax + 8);
+```
+
+A drag's `displacement.apply()` sets the axis it moved, so the box stays where it was dropped until you place it again.
 
 A box larger than its room overflows rather than shrinks, as in CSS.
 
@@ -239,7 +257,7 @@ An area you write, every field reactive — a sheet whose edge follows the keybo
 
 ```ts
 const sheet = new MutableArea({ ymax: VIEWPORT_BOX.ymax, yalign: Align.end });
-effect(() => {
+renderEffect(() => {
   sheet.ymax = VIEWPORT_BOX.ymax; // rests on the visual viewport's bottom
 });
 ```

@@ -117,7 +117,7 @@ One concept per page. Paths under [docs/content/docs/](docs/content/docs/). Curr
 | `(core)/getting-started/installation.mdx` | `npm install`, tsconfig | how-to | top |
 | `(core)/getting-started/quick-start.mdx` | Counter five ways — signals → custom element | how-to | top |
 | `(core)/getting-started/philosophy.mdx` | Design philosophy — primitives, explicit contracts, batteries-included | concept | none |
-| `(core)/signals.mdx` | `signal` / `computed` / `effect` / `effectScope` / `batch` / `untracked` / `onCleanup` | reference | top (Tabs) |
+| `(core)/signals.mdx` | `signal` / `computed` / `effect` / `renderEffect` / `effectScope` / `batch` / `flush` / `onFlush` / `untracked` / `onCleanup` / `errorBoundary` / `getOwner` / `runWithOwner` | reference | top (Tabs) |
 | `(core)/stores.mdx` | `@reactive` class pattern | how-to | top |
 | `(core)/scopes.mdx` | Scopes and cleanup | concept | none |
 | `primitives/index.mdx` | Catalog: every primitive, area, runtime | reference (index) | none |

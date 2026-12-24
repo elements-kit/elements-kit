@@ -57,12 +57,12 @@ Attribute keys that also appear on the instance are removed from the attribute s
 
 For consuming a custom element **outside** elements-kit JSX (React, Svelte, Vue, vanilla DOM), use the framework-agnostic extractors from `elements-kit/custom-elements` instead — `PropertiesOf`, `AttributesOf`, `EventsOf` — see [Custom Elements](/custom-elements#using-your-element-outside-elements-kit).
 
-At the JSX call site, the runtime widens every key to value-or-getter, so parents may pass static values *or* signals/computed:
+At the JSX call site, every key also takes a signal or a computed, so parents may pass static *or* reactive values:
 
 ```tsx
-<x-range min={0} />              // static
-<x-range min={() => 0} />        // getter
-<x-range min={signal(0)} />      // signal (a getter)
+<x-range min={0} />                     // static
+<x-range min={signal(0)} />             // signal
+<x-range min={computed(() => 0)} />     // computed
 ```
 
 Plus the namespaced extras (`class:`, `style:`, `prop:`, `ref`) are layered on every intrinsic element via [src/jsx-runtime/properties.ts](https://github.com/wbettayeb/elements-kit/blob/main/src/jsx-runtime/properties.ts).

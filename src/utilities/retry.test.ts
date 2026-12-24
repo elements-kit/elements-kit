@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { onCleanup } from "@/signals/index.ts";
+import { effectScope, flush, onCleanup, signal } from "@/signals/index.ts";
 import { retry } from "./retry.ts";
 
 describe("retry", () => {
@@ -46,6 +46,13 @@ describe("retry", () => {
     await fn().catch(() => {});
     expect(delayFn).toHaveBeenNthCalledWith(1, 0);
     expect(delayFn).toHaveBeenNthCalledWith(2, 1);
+  });
+
+  it("rejects with an error thrown by the delay function", async () => {
+    const delay = () => {
+      throw new Error("delay");
+    };
+    await expect(retry(() => Promise.reject(new Error("x")), 3, delay)()).rejects.toThrow("delay");
   });
 
   it("onCleanup inside fn fires before each retry", async () => {
@@ -98,5 +105,69 @@ describe("retry", () => {
 
     // retry wraps each attempt — cleanup from attempts 0 and 1 should fire before retry
     op.stop();
+  });
+
+  describe("stops with the scope it was called in", () => {
+    const setup = (delay?: number) => {
+      const log: string[] = [];
+      let fail!: () => void;
+      let runs = 0;
+      const load = retry(() => {
+        const n = ++runs;
+        log.push(`start ${n}`);
+        onCleanup(() => log.push(`end ${n}`));
+        return new Promise<never>((_, reject) => (fail = () => reject(new Error(`fail ${n}`))));
+      }, 3, delay);
+      const settled = vi.fn();
+      const stop = effectScope(() => {
+        load().then(settled, settled);
+      });
+      return { log, stop, settled, fail: () => fail() };
+    };
+    const settle = (ms = 0) => new Promise((done) => setTimeout(done, ms));
+
+    it("during a later attempt: cleans it up, and starts no other", async () => {
+      const { log, stop, settled, fail } = setup();
+      fail();
+      await settle();
+      expect(log).toEqual(["start 1", "end 1", "start 2"]);
+      stop();
+      expect(log.at(-1)).toBe("end 2");
+      fail();
+      await settle();
+      expect(settled).not.toHaveBeenCalled();
+      expect(log).toEqual(["start 1", "end 1", "start 2", "end 2"]);
+    });
+
+    it("during the wait between two attempts: starts no other", async () => {
+      const { log, stop, settled, fail } = setup(5);
+      fail();
+      await settle();
+      stop();
+      await settle(15);
+      expect(settled).not.toHaveBeenCalled();
+      expect(log).toEqual(["start 1", "end 1"]);
+    });
+  });
+
+  it("an async re-run cancels the old run's later attempt", async () => {
+    const { async } = await import("./async.ts");
+    const id = signal(1);
+    const log: string[] = [];
+    let tries = 0;
+    const op = async(() => {
+      const now = id();
+      return retry(() => {
+        log.push(`start ${now}`);
+        onCleanup(() => log.push(`end ${now}`));
+        return ++tries === 1 ? Promise.reject(new Error("x")) : new Promise<never>(() => {});
+      }, 3)();
+    }).start();
+    await new Promise((done) => setTimeout(done));
+    id(2);
+    flush();
+    expect(log).toEqual(["start 1", "end 1", "start 1", "end 1", "start 2"]);
+    op.stop();
+    expect(log.at(-1)).toBe("end 2");
   });
 });

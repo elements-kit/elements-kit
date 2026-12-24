@@ -6,13 +6,25 @@ import {
   SVG_NAMESPACE,
   SvgElements,
 } from "./constants";
-import { effectScope, untracked } from "../signals";
+import {
+  effectScope,
+  getOwner,
+  onCleanup,
+  type OwnerNode,
+  runWithOwner,
+} from "../signals";
+import { elementOwner } from "./setter";
 import { getRenderer } from "./renderer";
-import { attachDisposables } from "./dispose";
+import {
+  attachDisposables,
+  detachDisposer,
+  OWNER,
+  type Owned,
+} from "./dispose";
 import "../polyfill";
 import type { JSX as DomJSX } from "dom-expressions/src/jsx";
 
-// dom-expressions' `DOMAttributes` mixes in several Solid namespaces the
+// dom-expressions' `DOMAttributes` mixes in several namespaces the
 // elements-kit runtime never wires: `applyProps`/`setProp` (properties.ts)
 // handle only `on:`, `prop:`, `class:`, `style:`, `xlink:`/`xml:`, bare
 // `class`/`style`, `children`, `ref`, and plain attributes. Left in the types,
@@ -99,28 +111,14 @@ export function disposeElement(el: Element): void {
 
 // ─ Component creators ─────────────────────────────────────────────────────────
 
+type Built = Element | DocumentFragment | null | undefined;
+
 function createFunctionElement(
   type: ComponentFn,
   props: Record<string, unknown>,
   ref: ((el: Element) => void) | undefined,
 ): JSX.Element | null {
-  let el: Element | DocumentFragment | null | undefined;
-  let dispose!: () => void;
-
-  untracked(() => {
-    dispose = effectScope(() => {
-      el = type(props);
-      if (typeof ref === "function" && el instanceof Element) ref(el);
-    });
-  });
-  const result = el as Element | DocumentFragment | null;
-  if (result instanceof Element || result instanceof DocumentFragment) {
-    attachDisposables(result, new Set([dispose]));
-  } else {
-    dispose();
-  }
-
-  return result;
+  return build(elementOwner(), () => type(props), ref);
 }
 
 function createNodeElement(
@@ -128,29 +126,57 @@ function createNodeElement(
   props: Record<string, unknown>,
   ref: ((el: Element) => void) | undefined,
 ): JSX.Element | null {
-  // Constructors run untracked, like function components.
-  const node = untracked(() => resolveNode(type));
+  const owner = elementOwner();
+  // What a constructor creates belongs to the element's owner too.
+  const node = runWithOwner(owner, () => resolveNode(type));
   if (!node) return null;
-
-  let el: Element | DocumentFragment | null | undefined;
-  let dispose!: () => void;
-
-  untracked(() => {
-    dispose = effectScope(() => {
+  return build(
+    owner,
+    () => {
       applyProps(node, props);
-      el = renderNode(node);
-      if (typeof ref === "function" && el instanceof Element) ref(el);
-    });
-  });
-  const result = el as Element | DocumentFragment | null;
+      return renderNode(node);
+    },
+    ref,
+  );
+}
 
-  if (result instanceof Element || result instanceof DocumentFragment) {
-    attachDisposables(result, new Set([dispose]));
-  } else {
+/** A function the ref returns is its cleanup. */
+export function runRef(ref: (el: Element) => unknown, el: Element): void {
+  const cleanup = ref(el);
+  if (typeof cleanup === "function") onCleanup(cleanup as () => void);
+}
+
+/** Runs `create` in a scope under `owner`, its creator, and ties the element it returns to that scope. */
+function build(
+  owner: OwnerNode | undefined,
+  create: () => Built,
+  ref: ((el: Element) => void) | undefined,
+): JSX.Element | null {
+  let result: Built;
+  let self: OwnerNode | undefined;
+  const dispose = runWithOwner(owner, () =>
+    effectScope(() => {
+      self = getOwner();
+      result = create();
+      if (typeof ref === "function" && result instanceof Element)
+        runRef(ref, result);
+    }),
+  );
+  const el = result as Built;
+  if (el instanceof Element || el instanceof DocumentFragment) {
+    attachDisposables(el, new Set([dispose]));
+    let maker = (el as Owned)[OWNER];
+    while (maker && maker !== self) maker = maker.owner;
+    if (OWNER in el && maker !== self) {
+      // Made elsewhere and passed in, as `children`: it keeps its owner.
+      runWithOwner(self, () => onCleanup(() => detachDisposer(el, dispose)));
+    } else {
+      (el as Owned)[OWNER] = owner;
+    }
+  } else if (el == null) {
     dispose();
   }
-
-  return result;
+  return el as JSX.Element | null;
 }
 
 // ─ Node helpers ───────────────────────────────────────────────────────────────

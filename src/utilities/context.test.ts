@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { effect, effectScope, signal } from "@/signals/index.ts";
+import { renderEffect, effectScope, signal, flush } from "@/signals/index.ts";
 import { getContext, setContext } from "./context.ts";
 
 afterEach(() => {
@@ -40,13 +40,14 @@ describe("context", () => {
       setContext(host, "n", value);
     });
 
-    effect(() => {
+    renderEffect(() => {
       const sig = getContext<() => number>(child, "n");
       seen(sig?.());
     });
 
     expect(seen).toHaveBeenLastCalledWith(1);
     value(2);
+    flush();
     expect(seen).toHaveBeenLastCalledWith(2);
   });
 
@@ -222,7 +223,7 @@ describe("setContext inside an effect", () => {
     document.body.append(outer);
     setContext(outer, KEY, 1);
     let runs = 0;
-    effect(() => {
+    renderEffect(() => {
       if (++runs > 50) throw new Error("runaway");
       setContext(inner, KEY, (getContext<number>(inner, KEY) ?? 0) + 1);
     });
@@ -237,18 +238,19 @@ describe("setContext inside an effect", () => {
     outer.append(inner);
     document.body.append(outer);
     const v = signal("a");
-    effectScope(() => effect(() => void setContext(outer, KEY, v())));
+    effectScope(() => renderEffect(() => void setContext(outer, KEY, v())));
     const seen: unknown[] = [];
-    effect(() => seen.push(getContext(inner, KEY)));
+    renderEffect(() => seen.push(getContext(inner, KEY)));
     v("b");
-    // The provider's re-run removes the old entry before setting the new one.
-    expect(seen).toEqual(["a", undefined, "b"]);
+    flush();
+    // The removal and the new entry land in one pass: the gap is never seen.
+    expect(seen).toEqual(["a", "b"]);
   });
 
   it("runs the effect once", () => {
     const host = document.createElement("div");
     let runs = 0;
-    effect(() => {
+    renderEffect(() => {
       runs++;
       setContext(host, "k", 1);
     });

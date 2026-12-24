@@ -21,8 +21,9 @@ export class CartStore {
   add(name: string, price: number) {
     const existing = this.items.find((i) => i.name === name);
     if (existing) {
-      existing.qty++;
-      this.items = [...this.items]; // trigger reactivity
+      // A new item, so its row updates.
+      const more = new CartItem(name, existing.price, existing.qty + 1);
+      this.items = this.items.map((i) => (i === existing ? more : i));
     } else {
       this.items = [...this.items, new CartItem(name, price)];
     }

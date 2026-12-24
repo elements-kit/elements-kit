@@ -1,19 +1,160 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   computed,
-  effect,
+  renderEffect,
   effectScope,
+  flush,
   onCleanup,
   signal,
   trigger,
   untracked,
-} from "./lib";
+} from "./index";
 import type { Signal } from "./index";
+
+describe("computed of a signal", () => {
+  it("reads it and never writes to it", () => {
+    const s = signal(5);
+    const c = computed(s);
+    expect([c(), s()]).toEqual([5, 5]);
+    s(6);
+    expect([c(), s()]).toEqual([6, 6]);
+  });
+});
+
+describe("first read", () => {
+  it("reads a long chain at once, each computed running once", () => {
+    let runs = 0;
+    let last: () => number = signal(0);
+    for (let i = 0; i < 2300; i++) {
+      const from = last;
+      last = computed(() => {
+        runs++;
+        return from() + 1;
+      });
+    }
+    expect([last(), runs]).toEqual([2300, 2300]);
+  });
+
+  it("passes the previous value, undefined at first, also after nothing used it", () => {
+    const s = signal(1);
+    const seen: unknown[][] = [];
+    const c = computed((...args: unknown[]) => {
+      seen.push(args);
+      return s();
+    });
+    renderEffect(() => void c())();
+    expect(c()).toBe(1);
+    expect(seen).toEqual([[undefined], [1]]);
+  });
+
+  const fail = () => {
+    throw new Error("x");
+  };
+  it.each([
+    ["a value", () => "value", "value"],
+    ["undefined", () => undefined, undefined],
+    ["an error", fail, "failed"],
+  ])("updates a computed that read this one before it gave %s", (_, give, expected) => {
+    const s = signal(0);
+    const same = computed(() => {
+      s();
+      return "same";
+    });
+    const early: () => unknown = computed(() => {
+      same();
+      try {
+        return a();
+      } catch {
+        return "failed";
+      }
+    });
+    const a: () => unknown = computed(() => {
+      early();
+      s(1);
+      return give();
+    });
+    try {
+      a();
+    } catch {
+      // the error case
+    }
+    expect(early()).toBe(expected);
+  });
+});
+
+describe("a computed's cleanup stops its last subscriber", () => {
+  it("keeps updating the effect that is about to read it", () => {
+    const a = signal(0);
+    const b = signal(0);
+    const go = signal(false);
+    const seen: number[] = [];
+    let stop = () => {};
+    const d = computed(() => {
+      onCleanup(() => stop());
+      return 0;
+    });
+    const c = computed(() => (a() ? b() : d()));
+    renderEffect(() => {
+      if (go()) seen.push(c());
+    });
+    stop = renderEffect(() => void c());
+    go(true);
+    a(1);
+    flush();
+    b(2);
+    flush();
+    b(3);
+    flush();
+    expect(seen).toEqual([0, 2, 3]);
+  });
+});
+
+describe("a cleanup stops the last reader of a computed during its check", () => {
+  function setup() {
+    const a = signal(0);
+    const b = signal(0);
+    let stop = () => {};
+    const inner = computed(() => {
+      a();
+      onCleanup(() => stop());
+      return 0;
+    });
+    const c = computed(() => inner() + b());
+    return { a, b, c, read: () => (stop = renderEffect(() => void c())) };
+  }
+
+  it("a plain read gives the new value", () => {
+    const { a, b, c, read } = setup();
+    read();
+    a(1);
+    b(1);
+    expect(c()).toBe(1);
+  });
+
+  it("the effect about to read it keeps updating", () => {
+    const { a, b, c, read } = setup();
+    const go = signal(false);
+    const seen: number[] = [];
+    renderEffect(() => {
+      if (go()) seen.push(c());
+    });
+    read();
+    go(true);
+    a(1);
+    b(1);
+    flush();
+    b(2);
+    flush();
+    b(3);
+    flush();
+    expect(seen).toEqual([1, 2, 3]);
+  });
+});
 
 describe("computed basics", () => {
   /** An effect whose apply step runs untracked. */
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {
-    return effect(() => {
+    return renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });
@@ -148,11 +289,13 @@ describe("computed basics", () => {
     expect(memoB).toHaveBeenCalledTimes(1);
 
     $x(20);
+    flush();
     expect(value).toBe(30);
     expect(memoA).toHaveBeenCalledTimes(2);
     expect(memoB).toHaveBeenCalledTimes(1);
 
     $y(20);
+    flush();
     expect(value).toBe(40);
     expect(memoA).toHaveBeenCalledTimes(2);
     expect(memoB).toHaveBeenCalledTimes(2);
@@ -217,7 +360,7 @@ describe("computed propagation", () => {
 
   function memo<T>(fn: () => T): () => T {
     const c = computed(fn);
-    effect(() => {
+    renderEffect(() => {
       c();
     });
     return c;
@@ -227,6 +370,7 @@ describe("computed propagation", () => {
   function forceSet<T>(s: Signal<T>, v: T) {
     if (untracked(() => s()) === v) trigger(s);
     else s(v);
+    flush();
   }
 
   const inScope = (fn: () => void) => effectScope(fn)();
@@ -253,6 +397,7 @@ describe("computed propagation", () => {
         });
         seq = "";
         a1(true);
+        flush();
         expect(seq).toBe("b1b2c1");
       });
     });
@@ -272,6 +417,7 @@ describe("computed propagation", () => {
         });
         gcount = 0;
         d(1);
+        flush();
         expect(gcount).toBe(1);
       });
     });
@@ -292,6 +438,7 @@ describe("computed propagation", () => {
         });
         hcount = 0;
         d(1);
+        flush();
         expect(hcount).toBe(1);
       });
     });
@@ -337,6 +484,7 @@ describe("computed propagation", () => {
         expect(order).toBe("t1c1c2");
         order = "";
         s1(1);
+        flush();
         expect(order).toBe("t1c2c1");
       });
     });
@@ -365,6 +513,7 @@ describe("computed propagation", () => {
         });
         order = "";
         s1(1);
+        flush();
         expect(order).toBe("t1c2c2_1c1");
       });
     });
@@ -393,6 +542,7 @@ describe("computed propagation", () => {
       inScope(() => {
         init();
         t(5);
+        flush();
         expect(fevals).toBe(1);
         expect(f()).toBe(5);
       });
@@ -423,6 +573,7 @@ describe("computed propagation", () => {
         i(false);
         fevals = 0;
         e(5);
+        flush();
         expect(fevals).toBe(1);
       });
     });
@@ -451,11 +602,13 @@ describe("computed propagation", () => {
 
         order = "";
         a(-1);
+        flush();
         expect(order).toBe("bcd");
         expect(c()).toBe(9);
 
         order = "";
         a(0);
+        flush();
         expect(order).toBe("bcd");
         expect(c()).toBe(1);
       });
@@ -484,8 +637,10 @@ describe("computed propagation", () => {
           count++;
         });
         s2(true);
+        flush();
         expect(count).toBe(2);
         s1(2);
+        flush();
         expect(count).toBe(3);
       });
     });
@@ -505,6 +660,7 @@ describe("computed propagation", () => {
           c1();
         });
         s1(2);
+        flush();
         expect(count).toBe(1);
       });
     });
@@ -528,6 +684,7 @@ describe("computed propagation", () => {
         });
         order = "";
         s1(false);
+        flush();
         expect(order).toBe("t1t2c1");
       });
     });
@@ -555,9 +712,11 @@ describe("computed propagation", () => {
         });
         order = "";
         s1(2);
+        flush();
         expect(order).toBe("c1t1");
         order = "";
         s1(3);
+        flush();
         expect(order).toBe("c1t1t2c2");
       });
     });
@@ -584,6 +743,7 @@ describe("computed propagation", () => {
         });
         order = "";
         s1(2);
+        flush();
         expect(order).toBe("t1c1c2c3");
       });
     });
@@ -595,7 +755,7 @@ describe("dormant computed chains", () => {
   // After dispose, nothing in the scope runs again.
 
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {
-    return effect(() => {
+    return renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });
@@ -615,7 +775,19 @@ describe("dormant computed chains", () => {
       );
       applyEffect(tick, () => void runs.Y++);
     });
-    return { runs, m1, setRead: read, setTick: tick, dispose };
+    const flushed =
+      <T,>(sig: Signal<T>) =>
+      (v: T) => {
+        sig(v);
+        flush();
+      };
+    return {
+      runs,
+      m1,
+      setRead: flushed(read),
+      setTick: flushed(tick),
+      dispose,
+    };
   }
 
   it("a computed that loses and regains its reader twice still dies with its scope's effects", () => {
@@ -674,6 +846,7 @@ describe("dormant computed chains", () => {
     });
     expect(cleaned).toEqual([]);
     tick(1);
+    flush();
     expect(cleaned).toEqual(["sibling1"]);
     dispose();
     expect(cleaned).toEqual(["sibling1", "sibling2"]);
@@ -681,6 +854,47 @@ describe("dormant computed chains", () => {
 });
 
 describe("computed that writes its own dep", () => {
+  it.each(["cleanups", "getters"])("a chain of %s that write leaves no reader behind", (kind) => {
+    const id = signal(1);
+    const x = signal(0);
+    const y = signal(0);
+    const bump = (s: typeof x) => {
+      const add = () => s(untracked(s) + 1);
+      if (kind === "cleanups") onCleanup(add);
+      else add();
+    };
+    const last = computed(() => y());
+    const second = computed(() => (x(), bump(y), 0));
+    const first = computed(() => (id(), bump(x), 0));
+    const seen: number[] = [];
+    renderEffect(() => {
+      seen.push(last());
+      second();
+      first();
+    });
+    flush();
+    id(2);
+    flush();
+    expect(seen.at(-1)).toBe(y());
+    y(100);
+    flush();
+    expect(seen.at(-1)).toBe(100);
+  });
+
+  it("getters that keep writing to each other end in an error, not a hang", () => {
+    const go = signal(false);
+    const x = signal(0);
+    const y = signal(0);
+    const a = computed(() => (x(), go() && y(untracked(y) + 1), 0));
+    const b = computed(() => (y(), go() && x(untracked(x) + 1), 0));
+    renderEffect(() => {
+      a();
+      b();
+    });
+    go(true);
+    expect(() => flush()).toThrow("An effect keeps changing what it reads");
+  });
+
   it("re-evaluates when its getter writes a dep it read", () => {
     const s = signal(0);
     const t = signal("later-read");
@@ -719,7 +933,7 @@ describe("a computed disposing its own scope mid-evaluation", () => {
 
   /** An effect whose apply step runs untracked. */
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {
-    return effect(() => {
+    return renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });
@@ -749,8 +963,10 @@ describe("a computed disposing its own scope mid-evaluation", () => {
     });
     expect(runs).toBe(1);
     n(1);
+    flush();
     expect(runs).toBe(2);
     n(2);
+    flush();
     expect(runs).toBe(2);
   });
 
@@ -759,7 +975,7 @@ describe("a computed disposing its own scope mid-evaluation", () => {
     const seen: number[] = [];
     let computes = 0;
     root((dispose) => {
-      effect(() => {
+      renderEffect(() => {
         computes++;
         if (n() === 1) dispose();
         // read after dispose: must not re-link the dead effect
@@ -770,9 +986,11 @@ describe("a computed disposing its own scope mid-evaluation", () => {
     expect(seen).toEqual([0]);
     expect(computes).toBe(1);
     n(1);
+    flush();
     expect(computes).toBe(2);
     expect(seen).toEqual([0]);
     n(2);
+    flush();
     expect(computes).toBe(2);
     expect(seen).toEqual([0]);
   });
@@ -801,9 +1019,11 @@ describe("a computed disposing its own scope mid-evaluation", () => {
     expect(runs).toBe(1);
     expect(siblingRuns).toBe(1);
     n(1);
+    flush();
     expect(runs).toBe(2);
     expect(siblingRuns).toBe(2);
     n(2);
+    flush();
     expect(runs).toBe(2);
     expect(siblingRuns).toBe(3);
     expect(sibling()).toBe(20);
@@ -821,10 +1041,12 @@ describe("a computed disposing its own scope mid-evaluation", () => {
       applyEffect(memo, () => {});
     });
     n(1);
+    flush();
     expect(runs).toBe(2);
     expect(memo()).toBe(1);
     dispose();
     n(2);
+    flush();
     expect(runs).toBe(2);
   });
 });
@@ -833,7 +1055,7 @@ describe("children recreated on each evaluation", () => {
   // A computed creating an effect, then a lazy computed, per evaluation.
 
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {
-    return effect(() => {
+    return renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });
@@ -868,8 +1090,11 @@ describe("children recreated on each evaluation", () => {
   ) {
     for (let i = 1; i <= times; i++) {
       setP(false);
+      flush();
       setN(i % 2);
+      flush();
       setP(true);
+      flush();
     }
   }
 
@@ -902,7 +1127,7 @@ describe("child computed recreated on each evaluation", () => {
   // `condition` coerces to boolean to cut off unchanged values.
 
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {
-    return effect(() => {
+    return renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });
@@ -927,7 +1152,10 @@ describe("child computed recreated on each evaluation", () => {
   }
 
   function alternate(setN: (v: number) => void, times: number) {
-    for (let i = 1; i <= times; i++) setN(i % 2);
+    for (let i = 1; i <= times; i++) {
+      setN(i % 2);
+      flush();
+    }
   }
 
   it("child runs per round stay bounded; nothing runs after dispose", () => {
@@ -949,14 +1177,17 @@ describe("child computed recreated on each evaluation", () => {
 
 describe("owner that recreates a child", () => {
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {
-    return effect(() => {
+    return renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });
   }
 
   function alternate(setN: (v: number) => void, times: number) {
-    for (let i = 1; i <= times; i++) setN(i % 2);
+    for (let i = 1; i <= times; i++) {
+      setN(i % 2);
+      flush();
+    }
   }
 
   it("runs once per write, with constant child cost; nothing runs after dispose", () => {
@@ -1101,15 +1332,16 @@ describe("computeds created inside untracked", () => {
     let memo!: () => number;
     const log: number[] = [];
     const stop = effectScope(() => {
-      effect(() => {
+      renderEffect(() => {
         untracked(() => {
           memo = computed(() => g() * 10);
           memo();
         });
       });
-      effect(() => log.push(memo()));
+      renderEffect(() => log.push(memo()));
     });
     g(2);
+    flush();
     expect(log).toEqual([10, 20]);
     stop();
   });
@@ -1132,7 +1364,7 @@ describe("plain writes and computed reads", () => {
     const m = computed(() => count() * 2);
     const effectLog: number[] = [];
     const stop = effectScope(() => {
-      effect(() => {
+      renderEffect(() => {
         const v = m();
         untracked(() => effectLog.push(v));
       });
@@ -1142,9 +1374,11 @@ describe("plain writes and computed reads", () => {
     count(4);
     expect(untracked(m)).toBe(8);
     expect(m()).toBe(8);
+    flush();
     expect(effectLog).toEqual([0, 8]);
 
     count(10);
+    flush();
     expect(m()).toBe(20);
     expect(effectLog).toEqual([0, 8, 20]);
     stop();

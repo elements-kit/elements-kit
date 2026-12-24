@@ -102,7 +102,10 @@ const stop = effectScope(() => {
 A bottom bar also needs the distance left to scroll, as `--scroll-y-end`, so it clears at the end:
 
 ```ts
+import { effect } from "elements-kit/signals";
+
 const bottom = screen.querySelector<HTMLElement>('.x-toolbar[data-position="bottom"]');
+const { y } = createElementScroll(screen);
 effect(() => {
   y(); // re-run on scroll
   const end = screen.scrollHeight - screen.clientHeight - screen.scrollTop;

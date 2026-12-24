@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { signal, computed, effect } from "../signals";
+import { signal, computed, renderEffect, flush } from "../signals";
 import { createElement, disposeElement } from "./element";
 import { slot } from "../slot";
 
@@ -56,6 +56,7 @@ describe("@slot — JSX props", () => {
 
     expect(el.querySelector("h1")?.textContent).toBe("initial");
     s("updated");
+    flush();
     expect(el.querySelector("h1")?.textContent).toBe("updated");
   });
 
@@ -122,12 +123,12 @@ describe("@slot — direct property assignment", () => {
     expect(host.querySelector("h1")).toBeNull();
   });
 
-  it("replaced slot content is disposed", () => {
+  it("replaced slot content runs until it is stopped", () => {
     const spy = vi.fn();
     const s = signal(0);
 
     const child = createElement(() => {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy();
       });
@@ -142,7 +143,13 @@ describe("@slot — direct property assignment", () => {
     spy.mockClear();
     card.header = document.createElement("i");
     s(1);
-    expect(spy).not.toHaveBeenCalled();
+    flush();
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    (child as unknown as Disposable)[Symbol.dispose]();
+    s(2);
+    flush();
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -106,8 +106,8 @@ function build(spec: Spec): unknown {
       return createElement(For as never, {
         each: rows,
         by: (r: { id: number }) => r.id,
-        children: (r: { label: string }) =>
-          createElement("div", { children: r.label }),
+        children: (r: () => { label: string }) =>
+          createElement("div", { children: () => r().label }),
       } as never);
     }
     case "frag":

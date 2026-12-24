@@ -1,4 +1,4 @@
-import { signal, effect } from "elements-kit/signals";
+import { signal, effect, flush } from "elements-kit/signals";
 
 test("reads and writes", () => {
   const count = signal(0);
@@ -7,14 +7,17 @@ test("reads and writes", () => {
   expect(count()).toBe(5);
 });
 
-test("notifies effects synchronously on write", () => {
+test("effects see the latest write on the next flush", () => {
   const count = signal(0);
   const seen: number[] = [];
   const stop = effect(() => seen.push(count()));
+  flush(); // first run
   count(1);
   count(2);
+  expect(count()).toBe(2); // the value itself is already there
+  flush();
   stop();
-  expect(seen).toEqual([0, 1, 2]);
+  expect(seen).toEqual([0, 2]);
 });
 
 test("dedupes equal writes (===)", () => {
@@ -24,7 +27,9 @@ test("dedupes equal writes (===)", () => {
     count();
     runs++;
   });
+  flush(); // first run
   count(0); // same value
+  flush();
   stop();
   expect(runs).toBe(1);
 });

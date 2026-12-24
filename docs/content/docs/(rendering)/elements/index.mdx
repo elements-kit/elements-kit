@@ -52,11 +52,11 @@ No framework runtime is involved. The element is a plain `HTMLButtonElement` the
 
 ## Reactive props = effects
 
-When you pass a **signal** or a **`() => T` function** as a prop, ElementsKit creates an `effect` behind the scenes that keeps the DOM in sync. Every time the signal changes, the effect re-runs and re-assigns the property — just like writing it manually with `effect`.
+When you pass a **signal** or a **computed** as a prop, ElementsKit creates a `renderEffect` behind the scenes that keeps the DOM in sync. Every time the signal changes, the effect re-runs and re-assigns the property — just like writing it manually with `renderEffect`.
 
 ```tsx twoslash
 // @noErrors
-import { signal, effect } from "elements-kit/signals";
+import { signal, renderEffect } from "elements-kit/signals";
 
 const label = signal("Save");
 const disabled = signal(false);
@@ -66,12 +66,12 @@ const el = <button disabled={disabled}>{label}</button>;
 
 // Is equivalent to:
 const el = document.createElement("button");
-effect(() => { el.disabled = disabled(); });
-effect(() => { /* text node updated in place */ });
+renderEffect(() => { el.disabled = disabled(); });
+renderEffect(() => { /* text node updated in place */ });
 // label signal drives a live text node — same principle
 ```
 
-Passing a **plain value** (not a signal or function) sets the prop once and never updates it — no effect is created.
+Passing a **plain value** (not a signal or computed) sets the prop once and never updates it — no effect is created.
 
 <Callout type="warn" title={<>Plain <code>() ={">"} T</code> works for children, not attributes</>}>
 Children accept `Signal<T>`, `Computed<T>`, or a plain `() => T` thunk. Attributes accept only `Signal` / `Computed` — a plain arrow falls through to the static path and never updates. Wrap the expression in `computed(...)` or pass a signal directly.
@@ -93,6 +93,22 @@ Children accept `Signal<T>`, `Computed<T>`, or a plain `() => T` thunk. Attribut
 <input placeholder={hint} maxLength={computed(() => limit())} />
 ```
 
+### `value` on a select
+
+A `<select>` follows its `value`, even when the options come later. With `multiple`, pass an array:
+
+```tsx
+<select value={country}>
+  <For each={countries} by={(c) => c}>
+    {(c) => <option value={c()}>{c()}</option>}
+  </For>
+</select>
+
+<select multiple value={["a", "c"]}>…</select>
+```
+
+A value that matches no option, `null` or `undefined` selects nothing. Leave `value` out to start on the first option.
+
 ```tsx magic-move
 // Static prop — set once, no tracking
 const el = <input placeholder="Search…" />;
@@ -107,7 +123,7 @@ const el = <input placeholder={query} />;
 
 // Equivalent:
 const el = document.createElement("input");
-effect(() => { el.setAttribute("placeholder", query()); });
+renderEffect(() => { el.setAttribute("placeholder", query()); });
 ---
 // Multiple reactive props — each gets its own effect
 const value = signal("");
@@ -117,8 +133,8 @@ const el = <input value={value} maxLength={maxLen} />;
 
 // Equivalent:
 const el = document.createElement("input");
-effect(() => { el.value = value(); });
-effect(() => { el.maxLength = maxLen(); });
+renderEffect(() => { el.value = value(); });
+renderEffect(() => { el.maxLength = maxLen(); });
 ---
 // Reactive children — live text node
 const count = signal(0);
@@ -128,7 +144,7 @@ const el = <p>Count: {count}</p>;
 const el = document.createElement("p");
 el.append("Count: ");
 const text = document.createTextNode(String(count()));
-effect(() => { text.data = String(count()); });
+renderEffect(() => { text.data = String(count()); });
 el.append(text);
 ```
 
@@ -169,8 +185,8 @@ ElementsKit extends standard HTML props with namespaced prefixes for common reac
 | Syntax | Effect | Equivalent |
 |--------|--------|------------|
 | `on:click={fn}` | Event listener (case-preserving) | `el.addEventListener("click", fn)` |
-| `class:active={bool}` | Reactive class toggle | `effect(() => el.classList.toggle("active", bool()))` |
-| `style:color={value}` | Reactive inline style | `effect(() => el.style.color = value())` |
+| `class:active={bool}` | Reactive class toggle | `renderEffect(() => el.classList.toggle("active", bool()))` |
+| `style:color={value}` | Reactive inline style | `renderEffect(() => el.style.color = value())` |
 | `prop:foo={val}` | Force property assignment | `el.foo = val` (skips `setAttribute`) |
 | `ref={fn}` | Ref callback | `fn(el)` after element is created |
 
@@ -212,9 +228,9 @@ When a style property changes reactively, `style:foo={signal}` writes only that 
 When the JSX runtime encounters a prop on a custom element it resolves it in this order:
 
 ```
-value is reactive (Signal / Computed / () => T)?
-  yes → effect(() => resolve(el, key, value()))   // live, re-runs on change
-  no  → resolve(el, key, value)                   // set once
+value is reactive (Signal / Computed)?
+  yes → renderEffect(() => resolve(el, key, value()))   // live, re-runs on change
+  no  → resolve(el, key, value)                         // set once
 
 resolve(el, key, value):
   key in el (property exists — e.g. @reactive getter/setter)?
@@ -225,7 +241,7 @@ resolve(el, key, value):
 In practice, given `@reactive() count = 0` on the element:
 
 ```tsx
-// 1. Reactive — effect(() => el.count = countSignal())
+// 1. Reactive — renderEffect(() => el.count = countSignal())
 //    @reactive setter fires on every change → DOM updates
 <x-counter count={countSignal} />
 
@@ -257,7 +273,7 @@ class BadgeElement extends HTMLElement {
 
 ```tsx
 <x-badge label="New" />       // setAttribute("label", "New")
-<x-badge label={title} />     // effect(() => el.setAttribute("label", title()))
+<x-badge label={title} />     // renderEffect(() => el.setAttribute("label", title()))
 ```
 
 ---

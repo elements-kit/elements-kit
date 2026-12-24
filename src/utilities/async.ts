@@ -1,13 +1,15 @@
 import {
   CLAIM,
-  effect,
+  renderEffect,
+  getOwner,
   MaybeReactive,
   resolve,
+  runWithOwner,
   SEED,
   signal,
   untracked,
 } from "@/signals";
-import { effectsInert, shouldDeferAsyncRuns } from "@/signals/lib";
+import { effectsInert, shouldDeferAsyncRuns } from "@/signals/mode";
 import { ComputedPromise, promise } from "./promise";
 
 // Runs requested while hydration is evaluating the component tree. The claim
@@ -64,6 +66,8 @@ export class Async<TInput = undefined, TOutput = unknown> {
     Promise.resolve(undefined as unknown as TOutput),
   );
   #cleanup = () => {};
+  /** Owns the effect of `run()` and `start()`: the op's creator, not the caller. */
+  #owner = getOwner();
 
   get fn(): Fn<TInput, TOutput> {
     return this.#fn();
@@ -202,10 +206,12 @@ export class Async<TInput = undefined, TOutput = unknown> {
       return this;
     }
     this.stop();
-    this.#cleanup = effect(() => {
-      // untrack parameters and fn resolution to avoid intermediate states
-      untracked(() => this.#execute(...args));
-    });
+    this.#cleanup = runWithOwner(this.#owner, () =>
+      renderEffect(() => {
+        // untrack parameters and fn resolution to avoid intermediate states
+        untracked(() => this.#execute(...args));
+      }),
+    );
     return this;
   }
 
@@ -240,9 +246,11 @@ export class Async<TInput = undefined, TOutput = unknown> {
   start(...args: TInput extends undefined ? [] : [input: TInput]): this {
     this.stop();
 
-    this.#cleanup = effect(() => {
-      this.#execute(...args);
-    });
+    this.#cleanup = runWithOwner(this.#owner, () =>
+      renderEffect(() => {
+        this.#execute(...args);
+      }),
+    );
     return this;
   }
 }

@@ -1,4 +1,4 @@
-import { type Computed, effect, signal } from "@/signals/index.ts";
+import { type Computed, renderEffect, signal } from "@/signals/index.ts";
 import { createTimeout } from "@/utilities/timeout.ts";
 
 /**
@@ -6,6 +6,7 @@ import { createTimeout } from "@/utilities/timeout.ts";
  * milliseconds of silence (i.e. no new values from `getter`).
  *
  * The initial value is read synchronously, so the computed is never undefined.
+ * The delay counts from the flush after a change.
  *
  * @example
  * ```ts
@@ -26,7 +27,7 @@ export function createDebounced<T>(
   let latest: T;
   const { reset } = createTimeout(() => s(latest), delay, false);
 
-  effect(() => {
+  renderEffect(() => {
     latest = getter();
     reset();
   });

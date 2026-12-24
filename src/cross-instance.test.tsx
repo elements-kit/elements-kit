@@ -19,7 +19,9 @@ import * as fragmentB from "./jsx-runtime/fragment?copy=b";
 // @ts-expect-error vite query import
 import * as forB from "./for?copy=b";
 // @ts-expect-error vite query import
-import * as signalsB from "./signals/lib?copy=b";
+import * as signalsB from "./signals/index?copy=b";
+// @ts-expect-error vite query import
+import * as modeB from "./signals/mode?copy=b";
 // @ts-expect-error vite query import
 import * as promiseB from "./utilities/promise?copy=b";
 // @ts-expect-error vite query import
@@ -43,12 +45,12 @@ describe("cross-instance safety (duplicate runtime copies)", () => {
   });
 
   it("shares mode flags across copies", async () => {
-    const libA = await import("./signals/lib");
+    const libA = await import("./signals/mode");
     const prev = libA.setInertEffects(true);
     try {
       // copy B must observe copy A's flag (and vice versa)
-      expect(signalsB.effectsInert()).toBe(true);
-      signalsB.setInertEffects(false);
+      expect(modeB.effectsInert()).toBe(true);
+      modeB.setInertEffects(false);
       expect(libA.effectsInert()).toBe(false);
     } finally {
       libA.setInertEffects(prev);

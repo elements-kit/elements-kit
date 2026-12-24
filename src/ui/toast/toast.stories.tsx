@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/html-vite";
-import { computed, effect, signal } from "elements-kit/signals";
+import { computed, renderEffect, signal } from "elements-kit/signals";
 import { promise } from "@/utilities/promise.ts";
 import { StoryIcon } from "../../../storybook/icon";
 import { Align, place } from "../overlay/area.ts";
@@ -106,7 +106,7 @@ export const Default: StoryObj<Args> = {
       const file = promise(new Promise<string>((r) => setTimeout(() => r("report.pdf"), 1500)));
       toasterFor(args).show((t) => {
         // Stays while uploading, then the full duration from when it's done.
-        effect(() => t.duration(file.state === "pending" ? Infinity : args.duration));
+        renderEffect(() => t.duration(file.state === "pending" ? Infinity : args.duration));
         return Alert(t, () => (file.state === "pending" ? "Uploading…" : `Uploaded ${file.value}`), "mint");
       });
     };

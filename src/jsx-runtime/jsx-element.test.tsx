@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "./element";
 import type { JSX } from "./index";
 
-// `JSX.Element` is non-null (like React): intrinsic tags and fragments always
+// `JSX.Element` is non-null: intrinsic tags and fragments always
 // produce a node, so JSX expressions type-check anywhere a `Node` is expected
 // — no `as Node` casts. Null-returning components keep `| null` on their own
 // signatures; at runtime `createElement` still propagates that null.

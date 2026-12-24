@@ -36,7 +36,7 @@ export class App {
             <For each={items} by={(i) => i.id}>
               {(item) => (
                 <li style="padding: 6px 8px; border-bottom: 1px solid #8882;">
-                  #{item.id} — {item.label}
+                  #{() => item().id} — {() => item().label}
                 </li>
               )}
             </For>

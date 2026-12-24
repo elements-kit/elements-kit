@@ -1,4 +1,4 @@
-import { batch, CLAIM, Computed, computed, SEED, signal, untracked } from "@/signals";
+import { batch, CLAIM, Computed, computed, runWithOwner, SEED, signal, untracked } from "@/signals";
 
 /**
  * A `Promise` subclass that exposes its state as reactive signals.
@@ -22,12 +22,6 @@ export class ReactivePromise<T, E = unknown> extends Promise<T> {
   #state = signal<"pending" | "fulfilled" | "rejected">("pending");
   #value = signal<T | undefined>(undefined);
   #reason = signal<E | undefined>(undefined);
-  #result = computed<T | E | undefined>(() => {
-    const state = this.#state();
-    if (state === "fulfilled") return this.#value() as T;
-    if (state === "rejected") return this.#reason() as E;
-    return undefined;
-  });
 
   get state() {
     return this.#state();
@@ -42,7 +36,10 @@ export class ReactivePromise<T, E = unknown> extends Promise<T> {
   }
 
   get result(): T | E | undefined {
-    return this.#result();
+    const state = this.#state();
+    if (state === "fulfilled") return this.#value();
+    if (state === "rejected") return this.#reason();
+    return undefined;
   }
 
   constructor(
@@ -197,7 +194,8 @@ export function promise<T, E = unknown>(
   from: Executor<T, E> | Promise<T> | ReactivePromise<T, E>,
 ): ComputedPromise<T, E> {
   const p = resolvePromise(from);
-  const $value = computed(() => p.result);
+  // No owner: the value outlives the scope that created the promise.
+  const $value = runWithOwner(undefined, () => computed(() => p.result));
 
   return new Proxy($value, {
     apply() {

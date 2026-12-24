@@ -1,7 +1,7 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource elements-kit */
 import { describe, it, expect, vi } from "vitest";
-import { signal, computed, effect } from "../signals";
+import { signal, computed, renderEffect, flush } from "../signals";
 import { disposeElement } from "./element";
 
 // ---------------------------------------------------------------------------
@@ -56,6 +56,7 @@ describe("children — single child", () => {
     const el = (<div>{() => s()}</div>) as HTMLElement;
     expect(el.textContent).toBe("a");
     s("b");
+    flush();
     expect(el.textContent).toBe("b");
   });
 });
@@ -183,6 +184,7 @@ describe("children — Reactive path (function present anywhere in list)", () =>
     expect(el.textContent).not.toMatch(/function/);
 
     s("Updated");
+    flush();
     expect(el.textContent).toBe("[fn] Hello Updated");
   });
 
@@ -197,6 +199,7 @@ describe("children — Reactive path (function present anywhere in list)", () =>
     ) as HTMLElement;
     expect(el.textContent).toBe("LMR");
     s("X");
+    flush();
     expect(el.textContent).toBe("LXR");
   });
 
@@ -211,8 +214,10 @@ describe("children — Reactive path (function present anywhere in list)", () =>
     ) as HTMLElement;
     expect(el.textContent).toBe("ab");
     a("A");
+    flush();
     expect(el.textContent).toBe("Ab");
     b("B");
+    flush();
     expect(el.textContent).toBe("AB");
   });
 
@@ -221,8 +226,10 @@ describe("children — Reactive path (function present anywhere in list)", () =>
     const el = (<p>{() => s()}</p>) as HTMLElement;
     expect(el.textContent).toBe("");
     s("now");
+    flush();
     expect(el.textContent).toBe("now");
     s(null);
+    flush();
     expect(el.textContent).toBe("");
   });
 
@@ -235,6 +242,7 @@ describe("children — Reactive path (function present anywhere in list)", () =>
     const el = (<p>{() => (which() === 0 ? a : b)}</p>) as HTMLElement;
     expect(el.querySelector("span")?.textContent).toBe("A");
     which(1);
+    flush();
     expect(el.querySelector("span")?.textContent).toBe("B");
   });
 
@@ -247,6 +255,7 @@ describe("children — Reactive path (function present anywhere in list)", () =>
     ) as HTMLElement;
     expect(el.textContent).toBe("Status.");
     flag(true);
+    flush();
     expect(el.textContent).toBe("Status!");
   });
 
@@ -264,6 +273,7 @@ describe("children — Reactive path (function present anywhere in list)", () =>
     expect(el.textContent).toBe("[fn] Hello World.");
     name("Wael");
     excited(true);
+    flush();
     expect(el.textContent).toBe("[fn] Hello Wael!");
   });
 });
@@ -286,6 +296,7 @@ describe("children — array children flatten", () => {
     const el = (<p>{[span, " - ", () => s()]}</p>) as HTMLElement;
     expect(el.textContent).toBe("x - dyn");
     s("upd");
+    flush();
     expect(el.textContent).toBe("x - upd");
   });
 });
@@ -317,6 +328,7 @@ describe("children — static path (no function children)", () => {
     const el = (<p>{s()}</p>) as HTMLElement;
     expect(el.textContent).toBe("first");
     s("second");
+    flush();
     expect(el.textContent).toBe("first"); // static text — no update
   });
 
@@ -334,6 +346,7 @@ describe("children — static path (no function children)", () => {
     ) as HTMLElement;
     expect(el.textContent).toBe("0B");
     s(1);
+    flush();
     expect(el.textContent).toBe("0B"); // a's text was set imperatively, no tracking
   });
 
@@ -395,6 +408,7 @@ describe("children — dynamic path (function children)", () => {
     expect(el.textContent).toBe("staticv1");
 
     s("v2");
+    flush();
     expect(sibling.parentNode).toBe(el); // same DOM identity
     expect(sibling.textContent).toBe("static"); // never re-rendered
     expect(el.textContent).toBe("staticv2");
@@ -408,8 +422,10 @@ describe("children — dynamic path (function children)", () => {
     expect(el.textContent).toBe("0");
 
     s(1);
+    flush();
     expect(spy).toHaveBeenCalledTimes(2);
     s(2);
+    flush();
     expect(spy).toHaveBeenCalledTimes(3);
   });
 
@@ -421,9 +437,11 @@ describe("children — dynamic path (function children)", () => {
     expect(spy).toHaveBeenCalledTimes(1);
 
     b("b2"); // unrelated
+    flush();
     expect(spy).toHaveBeenCalledTimes(1);
 
     a("a2");
+    flush();
     expect(spy).toHaveBeenCalledTimes(2);
   });
 
@@ -433,6 +451,7 @@ describe("children — dynamic path (function children)", () => {
     const el = (<p>{() => sq()}</p>) as HTMLElement;
     expect(el.textContent).toBe("4");
     n(3);
+    flush();
     expect(el.textContent).toBe("9");
   });
 
@@ -444,6 +463,7 @@ describe("children — dynamic path (function children)", () => {
 
     disposeElement(el);
     s("b");
+    flush();
     expect(spy).toHaveBeenCalledTimes(1); // effect torn down
   });
 
@@ -463,11 +483,13 @@ describe("children — dynamic path (function children)", () => {
     expect(spyB).toHaveBeenCalledTimes(1);
 
     a("A2");
+    flush();
     expect(spyA).toHaveBeenCalledTimes(2);
     expect(spyB).toHaveBeenCalledTimes(1); // unaffected
     expect(el.textContent).toBe("A2B");
 
     b("B2");
+    flush();
     expect(spyA).toHaveBeenCalledTimes(2);
     expect(spyB).toHaveBeenCalledTimes(2);
     expect(el.textContent).toBe("A2B2");
@@ -484,10 +506,12 @@ describe("children — dynamic path (function children)", () => {
     expect(el.querySelector("i")).toBe(a);
 
     which(1);
+    flush();
     expect(el.querySelectorAll("i").length).toBe(1);
     expect(el.querySelector("i")).toBe(b);
 
     which(0);
+    flush();
     expect(el.querySelectorAll("i").length).toBe(1);
     expect(el.querySelector("i")).toBe(a);
   });
@@ -511,6 +535,7 @@ describe("children — static + dynamic mix", () => {
 
     expect(el.textContent).toBe("tag head v1");
     s("v2");
+    flush();
 
     expect(el.querySelector("code")).toBe(codeEl); // identity preserved
     expect(el.childNodes[1]).toBe(headText); // text node identity preserved
@@ -529,6 +554,7 @@ describe("children — static + dynamic mix", () => {
     expect(el.textContent).toBe("dyn1tail");
 
     s("dyn2");
+    flush();
     expect(el.querySelector("code")).toBe(codeEl);
     expect(el.textContent).toBe("dyn2tail");
   });

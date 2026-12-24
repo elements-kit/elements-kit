@@ -1,4 +1,6 @@
 import "./polyfill";
+import { childrenAdded } from "./jsx-runtime/select";
+import { runWithOwner } from "./signals";
 
 /**
  * A lightweight slot that reserves a region in the DOM using comment markers.
@@ -12,6 +14,8 @@ export class Slot {
   #end: Comment | undefined;
   // Content buffered via set() before the slot is mounted — applied on first get() call.
   #pending: Node | undefined;
+  // The fragment whose nodes are shown.
+  #fragment: DocumentFragment | undefined;
 
   /**
    * Bind a slot to an existing marker pair (server-rendered comments) instead
@@ -34,41 +38,40 @@ export class Slot {
    * and is responsible for their disposal.
    */
   get(...nodes: (string | Node)[]): DocumentFragment {
+    const extracted = this.current();
+    if (extracted) return extracted;
     const fragment = document.createDocumentFragment();
-    if (this.isMounted()) {
-      const range = document.createRange();
-      range.setStartAfter(this.#start!);
-      range.setEndBefore(this.#end!);
-      fragment.appendChild(range.extractContents());
-      return fragment;
-    }
     const start = (this.#start ??= document.createComment("{"));
     const end = (this.#end ??= document.createComment("}"));
     fragment.appendChild(start);
     fragment.appendChild(end);
     // Use content buffered before mount, or the provided default.
     const initialContent = this.#pending ?? toContent(nodes);
-    if (initialContent) fragment.insertBefore(initialContent, end);
+    if (initialContent) {
+      this.#keep(initialContent);
+      fragment.insertBefore(initialContent, end);
+    }
     this.#pending = undefined;
     return fragment;
   }
 
-  /** Dispose reactive children and remove all content between the markers. */
+  /**
+   * Removes all content between the markers. It isn't stopped: its owner does
+   * that. A fragment gets its nodes back, so it can be shown again.
+   */
   clear() {
     if (!this.#start || !this.#end) return;
-    let node: ChildNode | null = this.#start.nextSibling;
-    while (node && node !== this.#end) {
-      // Save nextSibling before dispose — if dispose removes the node from DOM
-      // the sibling pointer would be lost.
-      const next = node.nextSibling;
-      if (node instanceof Element)
-        (node as unknown as Disposable)[Symbol.dispose]?.();
-      node = next;
-    }
-    const range = document.createRange();
-    range.setStartAfter(this.#start);
-    range.setEndBefore(this.#end);
-    range.deleteContents();
+    // A loop, not a Range: deleting a Range can scan every node in the parent.
+    if (this.#start.parentNode !== this.#end.parentNode) return;
+    // Not into one that was filled again since.
+    const home = this.#fragment?.firstChild ? undefined : this.#fragment;
+    this.#fragment = undefined;
+    // Disconnect callbacks fire here: they must not belong to the running effect.
+    runWithOwner(undefined, () => {
+      let next: ChildNode | null;
+      while ((next = this.#start!.nextSibling) && next !== this.#end)
+        home ? home.appendChild(next) : next.remove();
+    });
   }
 
   /**
@@ -89,7 +92,10 @@ export class Slot {
     }
     if (this.#isSame(content)) return;
     this.clear();
-    parent.insertBefore(content, this.#end!);
+    this.#keep(content);
+    // Connect callbacks fire here: they must not belong to the running effect.
+    runWithOwner(undefined, () => parent.insertBefore(content, this.#end!));
+    childrenAdded(parent);
     this.#pending = undefined;
   }
 
@@ -101,10 +107,11 @@ export class Slot {
    */
   current(): DocumentFragment | null {
     if (!this.isMounted()) return null;
-    const range = document.createRange();
-    range.setStartAfter(this.#start!);
-    range.setEndBefore(this.#end!);
-    return range.extractContents();
+    const fragment = document.createDocumentFragment();
+    let next: ChildNode | null;
+    while ((next = this.#start!.nextSibling) && next !== this.#end)
+      fragment.appendChild(next);
+    return fragment;
   }
 
   /** Returns the parent node if the slot is mounted, otherwise `null`. */
@@ -119,6 +126,11 @@ export class Slot {
       this.#start.parentNode !== null &&
       this.#start.parentNode === this.#end!.parentNode
     );
+  }
+
+  /** Inserting a fragment empties it: remembered for `clear`. */
+  #keep(content: Node) {
+    this.#fragment = content instanceof DocumentFragment ? content : undefined;
   }
 
   #isSame(element: Node) {

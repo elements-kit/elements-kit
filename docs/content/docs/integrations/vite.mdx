@@ -40,9 +40,11 @@ The unit is the **component**, not the page or the mount root. Edit a child and 
 
 ```tsx
 // Panel.tsx — editing this swaps Panel only
+import { resolve } from "elements-kit/signals";
+
 export function Panel({ rows }: Props<{ rows: string[] }>) {
   const open = signal(false);
-  return <ul>{() => rows().map((r) => <Row label={r} />)}</ul>;
+  return <ul>{() => resolve(rows).map((r) => <Row label={r} />)}</ul>;
 }
 ```
 

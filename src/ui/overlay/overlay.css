@@ -70,7 +70,7 @@
  *
  *     const overlay = new OverlayBox(menu);
  *     const area = new PositionArea(new ElementBox(trigger), "block-end");
- *     effect(() => place(overlay, area));
+ *     place(overlay, area);
  *
  * Writing a channel on an open overlay morphs it with a plain CSS
  * transition — everything is expressed in interpolable lengths.

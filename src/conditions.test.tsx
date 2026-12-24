@@ -7,7 +7,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToString } from "./server";
 import { hydrate } from "./hydrate";
-import { signal } from "./signals";
+import { signal, flush } from "./signals";
 
 async function serve(app: () => unknown): Promise<HTMLElement> {
   const container = document.createElement("div");
@@ -59,8 +59,10 @@ describe("conditions — signal-driven branches flip after hydration", () => {
     expect(container.querySelector("span")!.textContent).toBe("on");
 
     show(false);
+    flush();
     expect(container.querySelector("span")).toBeNull();
     show(true);
+    flush();
     expect(container.querySelector("span")!.textContent).toBe("on");
   });
 
@@ -76,6 +78,7 @@ describe("conditions — signal-driven branches flip after hydration", () => {
     expect(container.querySelector("i")!.textContent).toBe("guest");
 
     admin(true);
+    flush();
     expect(container.querySelector("i")).toBeNull();
     expect(container.querySelector("b")!.textContent).toBe("admin");
   });
@@ -90,6 +93,7 @@ describe("conditions — signal-driven branches flip after hydration", () => {
     expect(container.querySelector("div")!.textContent).toBe("plain");
 
     rich(true);
+    flush();
     expect(container.querySelector("em")!.textContent).toBe("rich");
   });
 

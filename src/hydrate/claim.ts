@@ -1,20 +1,18 @@
 import { Fragment, isFragmentComponent } from "../jsx-runtime/fragment";
-import { For, isForComponent, type Entry } from "../for";
-import { createElement } from "../jsx-runtime/element";
+import { For, isForComponent } from "../for";
+import { createElement, runRef } from "../jsx-runtime/element";
 import { setRenderer, type Renderer } from "../jsx-runtime/renderer";
 import { applyProps } from "../jsx-runtime/properties";
 import { resolveChild } from "../jsx-runtime/children";
 import { Slot } from "../slot";
 import {
   CLAIM,
-  effect,
+  renderEffect,
   effectScope,
   isReactive,
   onCleanup,
-  untracked,
 } from "../signals";
-import { ASYNC_REGION } from "../signals/lib";
-import type { AsyncRegionMeta } from "../await";
+import { ASYNC_REGION, type AsyncRegionMeta } from "../await";
 import { isReactivePromiseLike } from "../utilities/promise";
 import { isAsyncLike } from "../utilities/async";
 import { parseHtml, type ForeignNamespace } from "../jsx-runtime/fragment";
@@ -120,6 +118,8 @@ function withClaimRenderer<T>(fn: () => T): T {
 interface Cursor {
   node: ChildNode | null;
   parent: Node;
+  /** The marker closing the region walked, which must stay. */
+  end?: Node;
 }
 
 /** Claim `container`'s existing children against the evaluated tree. */
@@ -203,19 +203,23 @@ function claimElement(cur: Cursor, v: ElVNode, om?: OnMismatch): void {
   }
 
   const el = node as Element;
-  const { ref, children, live } = splitProps(v.props);
+  const { ref, children, live } = splitProps(el, v.props);
   if (live) applyProps(el as never, live);
   claimChildren(el, children, om);
-  if (typeof ref === "function") (ref as (e: Element) => void)(el);
+  if (typeof ref === "function") runRef(ref as (e: Element) => unknown, el);
   cur.node = el.nextSibling;
 }
 
 /**
  * Split claimed-element props: static values are already in the server HTML
  * and are skipped; `on:` handlers, reactive values and `prop:` assignments
- * still need to run — they route through the normal `applyProps` path.
+ * still need to run — they route through the normal `applyProps` path. So does
+ * the `value` of a select or textarea, which HTML has no attribute for.
  */
-function splitProps(props: Record<string, unknown>): {
+function splitProps(
+  el: Element,
+  props: Record<string, unknown>,
+): {
   ref: unknown;
   children: unknown;
   live: Record<string, unknown> | null;
@@ -223,6 +227,8 @@ function splitProps(props: Record<string, unknown>): {
   let ref: unknown;
   let children: unknown;
   let live: Record<string, unknown> | null = null;
+  const valueIsLive =
+    el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement;
   for (const [key, value] of Object.entries(props)) {
     if (key === "children") {
       children = value;
@@ -239,7 +245,12 @@ function splitProps(props: Record<string, unknown>): {
     }
     const colonIdx = key.indexOf(":");
     const ns = colonIdx > 0 ? key.slice(0, colonIdx) : "";
-    if (ns === "on" || ns === "prop" || isReactive(value as never)) {
+    if (
+      ns === "on" ||
+      ns === "prop" ||
+      isReactive(value as never) ||
+      (key === "value" && valueIsLive)
+    ) {
       (live ??= {})[key] = value;
     }
   }
@@ -267,7 +278,7 @@ function claimDynamic(
 
   const slot = claimSlot(cur, om);
   const keepWhilePending = Boolean(region) && claimed;
-  effect(() => {
+  renderEffect(() => {
     const value = getter();
     if (keepWhilePending && region!.pending()) return;
     slot.set(resolveChild(value as never));
@@ -297,7 +308,7 @@ function claimAsync(cur: Cursor, p: AsyncLike, om?: OnMismatch): void {
     claim?.(record);
   }
   const slot = claimSlot(cur, om);
-  effect(() => {
+  renderEffect(() => {
     // Server content stays visible until the client-side value settles —
     // hydration does not blank pending (or not-yet-run idle) async regions.
     if (p.state !== "fulfilled" && p.state !== "rejected") return;
@@ -367,7 +378,7 @@ function claimRawRegion(
   // the region on subsequent changes. A fresh-built region has no server
   // content to keep, so it renders immediately.
   let first = claimed;
-  effect(() => {
+  renderEffect(() => {
     const value = (source as () => unknown)();
     if (first) {
       first = false;
@@ -391,82 +402,60 @@ function claimFor(cur: Cursor, v: ForVNode, om?: OnMismatch): void {
     return;
   }
 
-  const items = untracked(() => inst.each);
-  const entries = new Map<string | number, Entry>();
-  const order: Array<string | number> = [];
-
-  let node: ChildNode | null = range.start.nextSibling;
-  let index = 0;
-  while (node && node !== range.end && index < items.length) {
-    if (
-      node.nodeType === Node.COMMENT_NODE &&
-      /^\[(?!\/)/.test((node as Comment).data)
-    ) {
-      const startC = node as Comment;
-      const keyStr = startC.data.slice(1, -1);
-      const endC = findEntryEnd(startC, range.end, keyStr);
-      if (!endC) break; // malformed range — reconcile will heal the rest
-
-      const item = items[index] as never;
-      const key = inst.by(item, index);
-      // Server markers carry the encoded key (see server forElement).
-      if (encodeURIComponent(String(key)) !== keyStr) break; // drift — heals
-
-      let dispose!: () => void;
-      untracked(() => {
-        dispose = effectScope(() => {
-          const rendered = withClaimRenderer(() => inst.children(item, index));
-          const itemCursor: Cursor = {
-            node: startC.nextSibling,
-            parent: startC.parentNode!,
-          };
-          walkList(itemCursor, rendered, om);
-        });
-      });
-      entries.set(key, { start: startC, end: endC, dispose });
-      order.push(key);
-      index++;
-      node = endC.nextSibling;
-      continue;
+  let node = range.start.nextSibling;
+  // Drops server nodes up to the next row, or all that are left.
+  const drop = (all: boolean) => {
+    while (node && node !== range.end && (all || !isRowStart(node))) {
+      const stale = node;
+      node = node.nextSibling;
+      stale.remove();
     }
-    node = node.nextSibling;
-  }
-
-  // Remove server rows the claim couldn't adopt — the first reconcile
-  // rebuilds them fresh. Without this sweep, healed rows would duplicate
-  // the leftover server markup.
-  const keep = new Set<ChildNode>();
-  for (const entry of entries.values()) {
-    let kept: ChildNode | null = entry.start;
-    while (kept) {
-      keep.add(kept);
-      if (kept === entry.end) break;
-      kept = kept.nextSibling;
+  };
+  const claimRow = (key: string | number, view: () => unknown) => {
+    drop(false);
+    // Encoded like the server's markers.
+    const name = encodeURIComponent(String(key));
+    const start = node as Comment;
+    const end =
+      start !== range.end && start.data === `[${name}]`
+        ? findRowEnd(start, range.end, name)
+        : null;
+    // Not the row the server sent: the rest is built fresh.
+    if (!end) {
+      drop(true);
+      return;
     }
-  }
-  let stray: ChildNode | null = range.start.nextSibling;
-  while (stray && stray !== range.end) {
-    const next = stray.nextSibling;
-    if (!keep.has(stray)) stray.remove();
-    stray = next;
-  }
-
-  inst.hydrateRange(range.start, range.end, entries, order);
-  // hydrateRange's first reconcile heals anything the claim skipped.
+    node = end.nextSibling;
+    walkList(
+      { node: start.nextSibling, parent: start.parentNode!, end },
+      withClaimRenderer(view),
+      om,
+    );
+    return { start, end };
+  };
+  inst.follow(range.end, claimRow, () => drop(true));
 }
 
-function findEntryEnd(
+function isRowStart(node: Node): boolean {
+  return (
+    node.nodeType === Node.COMMENT_NODE &&
+    /^\[(?!\/)/.test((node as Comment).data)
+  );
+}
+
+// A list directly inside the row can use the same key: its markers nest.
+function findRowEnd(
   start: Comment,
   boundary: Comment,
   key: string,
 ): Comment | null {
-  let node: ChildNode | null = start.nextSibling;
+  let depth = 0;
+  let node: ChildNode | null = start;
   while (node && node !== boundary) {
-    if (
-      node.nodeType === Node.COMMENT_NODE &&
-      (node as Comment).data === `[/${key}]`
-    ) {
-      return node as Comment;
+    if (node.nodeType === Node.COMMENT_NODE) {
+      const data = (node as Comment).data;
+      if (data === `[${key}]`) depth++;
+      else if (data === `[/${key}]` && --depth === 0) return node as Comment;
     }
     node = node.nextSibling;
   }
@@ -485,7 +474,7 @@ function fallback(
   const stale = cur.node;
   const fresh = build();
   cur.parent.insertBefore(fresh, stale);
-  if (stale) {
+  if (stale && stale !== cur.end) {
     cur.node = stale.nextSibling;
     cur.parent.removeChild(stale);
   }

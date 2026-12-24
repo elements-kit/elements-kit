@@ -55,8 +55,9 @@ Core is the only requirement. Every other module needs only Core, so take any co
 
 Fine-grained reactive state. Only the computeds and effects that read a changed signal re-run.
 
-- `signal`, `computed`, `effect`, `batch`, `untracked`, `onCleanup`
-- `effectScope` groups effects and disposes them together
+- `signal`, `computed`, `effect`, `renderEffect`, `batch`, `flush`, `onFlush`, `untracked`, `onCleanup`
+- Effects re-run on a microtask, once per change set; `errorBoundary` keeps a failure local
+- `effectScope` groups effects and disposes them together; `getOwner` and `runWithOwner` create things under another scope
 - `@reactive()` turns class fields into signals: a store is just a class
 
 ```ts
@@ -69,7 +70,7 @@ class Cart {
 
 const cart = new Cart();
 effect(() => console.log("total:", cart.total()));
-cart.items = [...cart.items, { name: "Tea", price: 4 }]; // total: 4
+cart.items = [...cart.items, { name: "Tea", price: 4 }]; // next microtask → total: 4
 ```
 
 Docs: [Signals](https://elements-kit.com/signals) · [Stores](https://elements-kit.com/stores) · [Scopes](https://elements-kit.com/scopes)

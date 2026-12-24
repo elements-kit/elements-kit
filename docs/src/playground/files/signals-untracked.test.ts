@@ -1,4 +1,4 @@
-import { signal, effect, untracked } from "elements-kit/signals";
+import { signal, effect, untracked, flush } from "elements-kit/signals";
 
 test("reads without creating a dependency", () => {
   const a = signal(0);
@@ -9,10 +9,13 @@ test("reads without creating a dependency", () => {
     untracked(() => b());
     runs++;
   });
+  flush(); // first run
   expect(runs).toBe(1);
   b(10);
+  flush();
   expect(runs).toBe(1);
   a(1);
+  flush();
   expect(runs).toBe(2);
   stop();
 });

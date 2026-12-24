@@ -1,4 +1,4 @@
-import { effectScope, untracked } from "./lib";
+import { effectScope, runWithOwner } from "./index";
 
 /**
  * Run `setup` inside a fresh `effectScope`. Returns `[result, stop]`.
@@ -8,9 +8,8 @@ import { effectScope, untracked } from "./lib";
  * `effect`, `onCleanup`, and any nested reactive registrations made in
  * `setup` are owned by the returned `stop`.
  *
- * `untracked` detaches the new scope from any enclosing effect so it isn't
- * torn down when that effect re-runs — its lifetime belongs solely to the
- * caller.
+ * The new scope has no owner, so an enclosing effect re-running does not tear
+ * it down — its lifetime belongs solely to the caller.
  *
  * @example
  * ```ts
@@ -34,7 +33,7 @@ import { effectScope, untracked } from "./lib";
 export function scope<T>(setup: () => T): [T, () => void] {
   let result!: T;
   let stop!: () => void;
-  untracked(() => {
+  runWithOwner(undefined, () => {
     stop = effectScope(() => {
       result = setup();
     });

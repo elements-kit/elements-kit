@@ -18,10 +18,10 @@ describe("For — item type inference (compile-time)", () => {
     const el = (
       <For each={todos} by={(t) => t.id}>
         {(t, i) => {
-          const id: number = t.id;
-          const index: number = i;
+          const id: number = t().id;
+          const index: number = i();
           void index;
-          return <li data-id={id}>{t.text}</li>;
+          return <li data-id={id}>{() => t().text}</li>;
         }}
       </For>
     );
@@ -32,7 +32,7 @@ describe("For — item type inference (compile-time)", () => {
     const el = (
       <For each={[{ id: 2, text: "b" }]} by={(t) => t.id}>
         {(t) => {
-          const text: string = t.text;
+          const text: string = t().text;
           return <li>{text}</li>;
         }}
       </For>
@@ -45,7 +45,7 @@ describe("For — item type inference (compile-time)", () => {
     const el = (
       <For each={() => list} by={(t) => t.id}>
         {(t) => {
-          const text: string = t.text;
+          const text: string = t().text;
           return <li>{text}</li>;
         }}
       </For>

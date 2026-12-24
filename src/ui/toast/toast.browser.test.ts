@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { effect, signal } from "@/signals/index.ts";
+import { renderEffect, flush, signal } from "@/signals/index.ts";
 import { Align } from "../overlay/area.ts";
 import { ElementBox, MarginBox, VIEWPORT_BOX } from "../overlay/box.ts";
 import { Toaster, type ToasterOptions } from "./toast.ts";
@@ -227,7 +227,7 @@ describe("Toast", () => {
     const t = setup();
     const loading = signal(true);
     const toast = t.show((self) => {
-      effect(() => self.duration(loading() ? Infinity : 60));
+      renderEffect(() => self.duration(loading() ? Infinity : 60));
       return alert("Uploading…");
     });
     await wait(120);
@@ -243,18 +243,20 @@ describe("Toast", () => {
     const ticks = signal(0);
     let runs = 0;
     const toast = t.show(() => {
-      effect(() => {
+      renderEffect(() => {
         ticks();
         runs++;
       });
       return alert("Saved");
     });
     ticks(1);
+    flush();
     expect(runs).toBe(2);
 
     toast.dismiss();
     await frame();
     ticks(2);
+    flush();
     expect(runs).toBe(2);
   });
 
@@ -264,7 +266,7 @@ describe("Toast", () => {
     const toast = t.show((self) => {
       self.duration(60);
       const el = alert("");
-      effect(() => (el.textContent = label()));
+      renderEffect(() => (el.textContent = label()));
       return el;
     });
     await frame();
@@ -275,11 +277,13 @@ describe("Toast", () => {
     expect(box.element.isConnected).toBe(true);
     expect(box.element.matches(":popover-open")).toBe(true);
     label("Panel");
+    flush();
     expect(box.element.textContent).toBe("Panel");
 
     toast[Symbol.dispose]();
     expect(box.element.isConnected).toBe(false);
     label("gone");
+    flush();
     expect(box.element.textContent).toBe("Panel");
   });
 
@@ -288,7 +292,7 @@ describe("Toast", () => {
     const online = signal(false);
     const toast = t.show(alert("Offline"));
     toast.duration(Infinity);
-    effect(() => {
+    renderEffect(() => {
       if (online()) toast.dismiss();
     });
 

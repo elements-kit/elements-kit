@@ -6,7 +6,7 @@ export class App {
     return (
       <div style="padding: 1.5rem; font-family: system-ui, sans-serif; max-width: 800px;">
         <h2 style="margin-top: 0;">
-          Batch — multiple writes, single notification
+          Grouped writes — several writes, one effect run
         </h2>
         <div style="border: 1px solid #8884; border-radius: 8px; padding: 1rem;">
           <p>
@@ -17,11 +17,11 @@ export class App {
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
             <button on:click={() => x(x() + 1)}>x +1</button>
             <button on:click={() => y(y() + 1)}>y +1</button>
-            <button on:click={addTenToBoth}>Batch (x+10, y+10)</button>
+            <button on:click={addTenToBoth}>Both (x+10, y+10)</button>
             <button on:click={() => batchLogs([])}>Clear logs</button>
           </div>
           <div style="margin-top: 1rem;">
-            <strong>Effect logs (batch = 1 log, separate = 2 logs):</strong>
+            <strong>Effect logs (one per click):</strong>
             <div
               style={{
                 background: "#8881",

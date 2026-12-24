@@ -1,19 +1,22 @@
 import {
-  batch,
-  effect,
+  renderEffect,
+  isReactive,
+  type MaybeReactive,
   onCleanup,
   reactive,
+  resolve,
   signal,
   untracked,
 } from "@/signals/index.ts";
 import { scope } from "@/signals/scope";
 import { on } from "@/utilities/event-listener.ts";
 import { createMutationObserver } from "@/utilities/mutation-observer.ts";
-import { IDirection, ReadonlyBox, RegionBox } from "./box.ts";
+import { type IDirection, type Origin, type ReadonlyBox, RegionBox } from "./box.ts";
 import {
   createElementRect,
   type ElementRect,
 } from "@/utilities/element-rect.ts";
+import type { MaybeReactiveProps } from "@/jsx-runtime/infer.ts";
 import type { Align } from "./area.ts";
 
 /** A popover or dialog is shown while open; any other element always is. */
@@ -47,37 +50,43 @@ class PartialBox implements Partial<ReadonlyBox> {
   }
 }
 
+/** Where the box is: `x` and `y` can be a computed. */
+interface Transform extends MaybeReactiveProps<{ x?: number; y?: number }> {
+  w?: number;
+  h?: number;
+}
+
 class TransformableBox extends RegionBox {
-  readonly transform: PartialBox;
+  readonly transform: Transform;
   readonly displacement: Displacement;
 
-  constructor(transform = new PartialBox()) {
+  constructor(transform: Transform = new PartialBox()) {
     super();
     this.transform = transform;
     this.displacement = new Displacement(this);
   }
 
-  get x() {
-    return (this.transform.x ?? 0) + (this.displacement.x ?? 0);
+  get x(): number {
+    return (resolve(this.transform.x) ?? 0) + (this.displacement.x ?? 0);
   }
-  set x(value: number) {
+  set x(value: MaybeReactive<number>) {
     this.transform.x = value;
   }
-  get y() {
-    return (this.transform.y ?? 0) + (this.displacement.y ?? 0);
+  get y(): number {
+    return (resolve(this.transform.y) ?? 0) + (this.displacement.y ?? 0);
   }
-  set y(value: number) {
+  set y(value: MaybeReactive<number>) {
     this.transform.y = value;
   }
 
-  get w() {
+  get w(): number {
     return (this.transform.w ?? 0) + (this.displacement.w ?? 0);
   }
   set w(value: number) {
     this.transform.w = value;
   }
 
-  get h() {
+  get h(): number {
     return (this.transform.h ?? 0) + (this.displacement.h ?? 0);
   }
   set h(value: number) {
@@ -96,33 +105,21 @@ class Displacement extends PartialBox {
   apply() {
     const t = this.box.transform;
     // Read-then-write: untracked, so an effect calling it doesn't re-run.
-    const [x, y, w, h, dx, dy, dw, dh] = untracked(() => [
-      t.x, t.y, t.w, t.h, this.x, this.y, this.w, this.h,
-    ]);
-    batch(() => {
-      t.x = (x ?? 0) + (dx ?? 0);
-      t.y = (y ?? 0) + (dy ?? 0);
-      t.w = (w ?? 0) + (dw ?? 0);
-      t.h = (h ?? 0) + (dh ?? 0);
-      this.clear();
+    untracked(() => {
+      for (const side of ["x", "y", "w", "h"] as const) {
+        const by = this[side];
+        if (by !== undefined) t[side] = (resolve(t[side]) ?? 0) + by;
+      }
     });
+    this.clear();
   }
 
   clear() {
-    batch(() => {
-      this.x = undefined;
-      this.y = undefined;
-      this.w = undefined;
-      this.h = undefined;
-    });
+    this.x = undefined;
+    this.y = undefined;
+    this.w = undefined;
+    this.h = undefined;
   }
-}
-
-/** Which point of the box lands on (x, y), per axis — an {@link Align}.
- * Unset is start. Pass an area's own `{ x: area.xalign, y: area.yalign }`. */
-export interface Origin {
-  readonly x?: Align;
-  readonly y?: Align;
 }
 
 /** An align as a percentage of the box. */
@@ -133,7 +130,7 @@ export class OverlayBox extends TransformableBox implements IDirection {
   readonly #rect: ElementRect;
   readonly #open: ReturnType<typeof signal<boolean>>;
   // Neutral: the channels place the top-left corner, so no shift.
-  #origin: Origin = {};
+  readonly #origin = signal<MaybeReactive<Origin>>({});
 
   constructor(element: HTMLElement) {
     super();
@@ -153,40 +150,29 @@ export class OverlayBox extends TransformableBox implements IDirection {
         "calc(var(--y, 0px) + var(--dy, 0px) - var(--_oy, 0%))",
     );
 
-    // Project the reactive base into its CSS channels — needs `effect`, or
+    // Project the reactive base into its CSS channels — needs `renderEffect`, or
     // the scope body runs once and never re-projects on a baseX change.
     const [, stop] = scope(() => {
-      effect(() => {
-        this.#project("--x", this.transform.x);
-      });
-      effect(() => {
-        this.#project("--y", this.transform.y);
-      });
-      effect(() => {
-        this.#project("width", this.transform.w, this.displacement.w);
-      });
-      effect(() => {
-        this.#project("height", this.transform.h, this.displacement.h);
-      });
-      effect(() => {
-        this.#project("--dx", this.displacement.x);
-      });
-      effect(() => {
-        this.#project("--dy", this.displacement.y);
-      });
+      renderEffect(() => this.#write());
 
       // Set before the first style of an opening box, so it's placed there
       // rather than gliding in from where it was. `beforetoggle` for popovers;
       // a dialog's `open` attribute (a microtask, still before render) for
       // browsers that fire no toggle events on dialogs.
+      const toggle = (open: boolean) => {
+        this.#open(open);
+        // Written now: the effect above may only run once it's shown. Stopped
+        // at once, so nothing it read stays measured.
+        renderEffect(() => this.#write())();
+      };
       on(element, "beforetoggle", (event) =>
-        this.#open((event as ToggleEvent).newState === "open"),
+        toggle((event as ToggleEvent).newState === "open"),
       );
       if (element instanceof HTMLDialogElement)
         createMutationObserver(
           element,
           { attributes: true, attributeFilter: ["open"] },
-          () => this.#open(isOpen(element)),
+          () => toggle(isOpen(element)),
         );
     });
     let disposed = false;
@@ -202,8 +188,8 @@ export class OverlayBox extends TransformableBox implements IDirection {
     onCleanup(this.dispose);
   }
 
-  /** Whether the element is shown — reactive. A closed popover or dialog is
-   * not placed (see `place`), so nothing it anchors to is measured. Create
+  /** Whether the element is shown — reactive. A closed popover or dialog
+   * doesn't read the computeds it was set to, so nothing is measured. Create
    * the box before it opens: its `beforetoggle` is what it listens to. */
   get open(): boolean {
     return this.#open();
@@ -211,14 +197,31 @@ export class OverlayBox extends TransformableBox implements IDirection {
 
   /** The box point that lands on (x, y), and the scale's origin. */
   get origin(): Origin {
-    return this.#origin;
+    return resolve(this.#origin());
   }
-  set origin({ x, y }: Origin) {
-    this.#origin = { x, y };
+  set origin(value: MaybeReactive<Origin>) {
+    this.#origin(value);
+    if (!isReactive(value)) this.#pivot(value);
+  }
+  #pivot({ x, y }: Origin): void {
     // Percentages of this box: the shift needs no measurement.
     this.element.style.setProperty("--_ox", percent(x));
     this.element.style.setProperty("--_oy", percent(y));
     this.element.style.transformOrigin = `${percent(x)} ${percent(y)}`;
+  }
+
+  /** Write its place and size. A computed is read only while open. */
+  #write(): void {
+    const { x, y } = this.transform;
+    const origin = this.#origin();
+    const read = (value: unknown) => !isReactive(value) || this.open;
+    if (isReactive(origin) && this.open) this.#pivot(origin());
+    if (read(x)) this.#project("--x", resolve(x));
+    if (read(y)) this.#project("--y", resolve(y));
+    this.#project("--dx", this.displacement.x);
+    this.#project("--dy", this.displacement.y);
+    this.#project("width", this.transform.w, this.displacement.w);
+    this.#project("height", this.transform.h, this.displacement.h);
   }
 
   /** What this box last wrote, per property: AUTO removes a value only while
@@ -257,15 +260,15 @@ export class OverlayBox extends TransformableBox implements IDirection {
   get x(): number {
     return this.#rect.x();
   }
-  set x(value: number) {
-    this.transform.x = value;
+  set x(value: MaybeReactive<number>) {
+    super.x = value;
   }
 
   get y(): number {
     return this.#rect.y();
   }
-  set y(value: number) {
-    this.transform.y = value;
+  set y(value: MaybeReactive<number>) {
+    super.y = value;
   }
 
   /** The element's computed direction, read at call time. */

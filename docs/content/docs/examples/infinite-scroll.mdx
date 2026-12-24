@@ -10,7 +10,7 @@ Append the next page when the bottom sentinel scrolls into view. `IntersectionOb
 ## The recipe
 
 ```tsx
-import { signal } from "elements-kit/signals";
+import { signal, computed } from "elements-kit/signals";
 import { async } from "elements-kit/utilities/async";
 import { createIntersectionObserver } from "elements-kit/utilities/intersection-observer";
 import { For } from "elements-kit/for";
@@ -73,11 +73,11 @@ loadMore.run();
 
 ## Variations
 
-**Reset on filter change** — clear `items` and `cursor` from an `effect`, then `loadMore.run()`:
+**Reset on filter change** — clear `items` and `cursor` from a `renderEffect`, then `loadMore.run()`:
 
 ```ts
 const filter = signal("");
-effect(() => {
+renderEffect(() => {
   filter();                                           // tracked
   items([]);
   cursor(0);
@@ -89,7 +89,7 @@ effect(() => {
 **Manual fallback button** — a "load more" button keeps the recipe usable without a sentinel:
 
 ```tsx
-<button on:click={() => loadMore.run()} disabled={() => loadMore.state === "pending"}>
+<button on:click={() => loadMore.run()} disabled={computed(() => loadMore.state === "pending")}>
   load more
 </button>
 ```

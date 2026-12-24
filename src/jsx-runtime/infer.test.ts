@@ -309,7 +309,7 @@ type _IE_OnColonEvent = Assert<
   HasKey<JSX.IntrinsicElements["button"], "on:click">
 >;
 
-// dom-expressions' Solid-only surface the runtime doesn't wire is stripped too:
+// The rest of dom-expressions' surface the runtime doesn't wire is stripped too:
 // `classList` (object form — we use `class:`) and the `$ServerOnly` SSR marker
 // were concrete keys on every intrinsic; they must no longer be present.
 type _IE_NoClassList = Assert<
@@ -766,7 +766,7 @@ type _JsxElement_IsNode = Assert<Extends<JSX.Element, Node>>;
 
 // ─ Raw custom-element extractors (framework-agnostic, no JSX vocabulary) ─────
 // PropertiesOf / AttributesOf / EventsOf from elements-kit/custom-elements —
-// the surfaces host frameworks (React/Svelte/Vue/vanilla) consume directly.
+// the surfaces other frameworks and vanilla DOM code consume directly.
 
 type _Raw_Props = Assert<
   Equal<

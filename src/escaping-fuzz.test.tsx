@@ -80,7 +80,7 @@ describe("escaping fuzz — hostile strings stay text", () => {
     const app = () => (
       <ul>
         <For each={rows} by={(r) => r.id}>
-          {(r) => <li>{r.label}</li>}
+          {(r) => <li>{() => r().label}</li>}
         </For>
       </ul>
     );

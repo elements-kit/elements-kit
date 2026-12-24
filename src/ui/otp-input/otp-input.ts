@@ -3,7 +3,7 @@ import {
   type Attributes,
   observedAttributes,
 } from "@/attributes.ts";
-import { computed, effect, signal } from "@/signals/index.ts";
+import { computed, renderEffect, runWithOwner, signal, untracked } from "@/signals/index.ts";
 import { render } from "@/render.ts";
 import { on } from "@/utilities/event-listener.ts";
 import { HTMLElementBase, isBrowser } from "@/utilities/environment.ts";
@@ -102,6 +102,7 @@ export class XOtpInput extends HTMLElementBase {
   }
   set value(v: string) {
     this.#value(v ?? "");
+    this.#syncForm();
   }
 
   #maxLength = signal(6);
@@ -110,6 +111,7 @@ export class XOtpInput extends HTMLElementBase {
   }
   set maxLength(v: number) {
     this.#maxLength(v);
+    this.#syncForm();
   }
 
   #disabled = signal(false);
@@ -126,6 +128,7 @@ export class XOtpInput extends HTMLElementBase {
   }
   set required(v: boolean) {
     this.#required(v);
+    this.#syncForm();
   }
 
   #pattern = signal<string | null>(null);
@@ -161,18 +164,20 @@ export class XOtpInput extends HTMLElementBase {
   #selStart = signal<number | null>(null);
   #selEnd = signal<number | null>(null);
   #inputMode = signal("text");
-  #prevValue = "";
 
   // Rebuilds only when `pattern` changes; a character is accepted iff it matches.
-  #regex = computed<RegExp | null>(() => {
-    const p = this.pattern;
-    if (!p) return null;
-    try {
-      return new RegExp(p, "u");
-    } catch {
-      return null;
-    }
-  });
+  // No owner: the element can outlive the effect that created it.
+  #regex = runWithOwner(undefined, () =>
+    computed<RegExp | null>(() => {
+      const p = this.pattern;
+      if (!p) return null;
+      try {
+        return new RegExp(p, "u");
+      } catch {
+        return null;
+      }
+    }),
+  );
 
   connectedCallback(): void {
     if (SHADOW_SHEET) this.#shadow.adoptedStyleSheets = [SHADOW_SHEET];
@@ -216,7 +221,7 @@ export class XOtpInput extends HTMLElementBase {
     this.#input = input;
 
     // Keep the input configured from reactive state.
-    effect(() => {
+    renderEffect(() => {
       input.inputMode = this.#inputMode();
       input.maxLength = this.maxLength;
       input.disabled = this.disabled;
@@ -224,45 +229,14 @@ export class XOtpInput extends HTMLElementBase {
       if (label) input.setAttribute("aria-label", label);
     });
 
-    // Push value → input / form value / validity (covers programmatic and
-    // controlled updates as well as edits committed in `#commit`).
-    effect(() => {
+    this.#syncForm();
+    // Push value → input (covers programmatic and controlled updates).
+    renderEffect(() => {
       const v = this.value;
       if (input.value !== v) input.value = v;
-      this.#prevValue = v;
-      this.#internals?.setFormValue(v);
-      this.#updateValidity();
     });
 
-    // Drive the cells from one effect. Reading every dependency up front (not
-    // behind a short-circuit) subscribes this effect to all of them, so it
-    // re-runs on any value / selection / focus / disabled change and repaints
-    // each authored <x-otp-slot> by its index.
-    effect(() => {
-      const value = this.value;
-      const focused = this.#focused();
-      const s = this.#selStart();
-      const e = this.#selEnd();
-      const max = this.maxLength;
-      const disabled = this.disabled;
-      for (const slot of this.querySelectorAll("x-otp-slot")) {
-        const i = Number(slot.getAttribute("index")) || 0;
-        const char = value[i];
-        // Replacing the text node relayouts the slot: only when it changed.
-        const text = char ?? "";
-        if (slot.textContent !== text) slot.textContent = text;
-        const hasSel = focused && s !== null && e !== null;
-        // Single caret (start === end) → one active cell with the ring + caret.
-        // A multi-cell range → those cells get a continuous selection tint (no
-        // per-cell ring, so shared seams never show a doubled outline).
-        const caretCell = hasSel && s === e && i === Math.min(s!, max - 1);
-        const inRange = hasSel && s !== e && i >= s! && i < e!;
-        toggleAttr(slot, "data-active", caretCell);
-        toggleAttr(slot, "data-selected", inRange);
-        toggleAttr(slot, "data-caret", caretCell && char == null);
-        toggleAttr(slot, "data-disabled", disabled);
-      }
-    });
+    renderEffect(() => this.#paint());
 
     on(input, "input", () => this.#commit());
     on(input, "keydown", (e) => this.#onKeydown(e as KeyboardEvent));
@@ -280,6 +254,36 @@ export class XOtpInput extends HTMLElementBase {
 
     if (this.hasAttribute("autofocus")) input.focus();
     return input;
+  }
+
+  /**
+   * Draws the cells. Reads everything up front, so the effect calling it
+   * follows every value / selection / focus / disabled change.
+   */
+  #paint(): void {
+    const value = this.value;
+    const focused = this.#focused();
+    const s = this.#selStart();
+    const e = this.#selEnd();
+    const max = this.maxLength;
+    const disabled = this.disabled;
+    for (const slot of this.querySelectorAll("x-otp-slot")) {
+      const i = Number(slot.getAttribute("index")) || 0;
+      const char = value[i];
+      // Replacing the text node relayouts the slot: only when it changed.
+      const text = char ?? "";
+      if (slot.textContent !== text) slot.textContent = text;
+      const hasSel = focused && s !== null && e !== null;
+      // Single caret (start === end) → one active cell with the ring + caret.
+      // A multi-cell range → those cells get a continuous selection tint (no
+      // per-cell ring, so shared seams never show a doubled outline).
+      const caretCell = hasSel && s === e && i === Math.min(s!, max - 1);
+      const inRange = hasSel && s !== e && i >= s! && i < e!;
+      toggleAttr(slot, "data-active", caretCell);
+      toggleAttr(slot, "data-selected", inRange);
+      toggleAttr(slot, "data-caret", caretCell && char == null);
+      toggleAttr(slot, "data-disabled", disabled);
+    }
   }
 
   #charOk(ch: string): boolean {
@@ -302,13 +306,15 @@ export class XOtpInput extends HTMLElementBase {
     if (!input) return;
     const next = this.#sanitize(input.value);
     if (input.value !== next) input.value = next;
-    const prev = this.#prevValue;
+    const prev = this.value;
     if (next === prev) {
       this.#syncSelection();
       return;
     }
-    this.value = next; // effect syncs input/form/validity + prevValue
+    this.value = next;
     this.#syncSelection();
+    // Now, so listeners of the events below see the cells filled.
+    this.#paint();
     this.dispatchEvent(new Event("input", { bubbles: true }));
     this.dispatchEvent(new Event("change", { bubbles: true }));
     if (prev.length < this.maxLength && next.length === this.maxLength) {
@@ -356,16 +362,19 @@ export class XOtpInput extends HTMLElementBase {
     this.#selEnd(input.selectionEnd);
   }
 
-  #updateValidity(): void {
+  /** Form value and validity. Not in an effect: a form reads them right after a write. */
+  #syncForm(): void {
     const internals = this.#internals;
     if (!internals) return;
-    const v = this.value;
-    if (this.required && v.length === 0) {
+    const v = untracked(this.#value);
+    const max = untracked(this.#maxLength);
+    internals.setFormValue(v);
+    if (untracked(this.#required) && v.length === 0) {
       internals.setValidity({ valueMissing: true }, "Please fill out this field.");
-    } else if (v.length > 0 && v.length < this.maxLength) {
+    } else if (v.length > 0 && v.length < max) {
       internals.setValidity(
         { tooShort: true },
-        `Please enter all ${this.maxLength} characters.`,
+        `Please enter all ${max} characters.`,
       );
     } else {
       internals.setValidity({});

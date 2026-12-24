@@ -4,6 +4,7 @@ import "./index.ts";
 import type { XOtpInput } from "./otp-input.ts";
 import type { XOtpSlot } from "./otp-slot.ts";
 import type { JSX } from "@/jsx-runtime/index.ts";
+import { renderEffect, flush, signal } from "@/signals";
 
 // happy-dom has no form-associated-custom-element support (no `attachInternals`,
 // and the element isn't placed in `form.elements`). So form participation,
@@ -65,6 +66,7 @@ describe("x-otp-input", () => {
     const { root, input } = mount({ maxlength: "6" });
     type(input, "123");
     expect(root.value).toBe("123");
+    flush();
     expect(slots(root)).toEqual(["1", "2", "3", "", "", ""]);
   });
 
@@ -100,10 +102,45 @@ describe("x-otp-input", () => {
       onComplete((e as CustomEvent<string>).detail),
     );
     type(input, "12");
+    flush();
     expect(onComplete).not.toHaveBeenCalled();
     type(input, "1234");
     expect(onComplete).toHaveBeenCalledTimes(1);
     expect(onComplete).toHaveBeenCalledWith("1234");
+  });
+
+  it("shows listeners the filled cells and the active one", () => {
+    const { root, input } = mount({ maxlength: "3" }, 3);
+    input.focus();
+    const seen: unknown[] = [];
+    for (const name of ["input", "change", "complete"])
+      root.addEventListener(name, () => {
+        const active = root.querySelector("[data-active]");
+        seen.push([name, slots(root).join(""), active?.getAttribute("index")]);
+      });
+    type(input, "1");
+    type(input, "123");
+    expect(seen).toEqual([
+      ["input", "1", "1"],
+      ["change", "1", "1"],
+      ["input", "123", "2"],
+      ["change", "123", "2"],
+      ["complete", "123", "2"],
+    ]);
+  });
+
+  it("fires its events whatever other effects are waiting", () => {
+    const { root, input } = mount({ maxlength: "1" }, 1);
+    const broken = signal(false);
+    const stop = renderEffect(() => {
+      if (broken()) throw new Error("unrelated");
+    });
+    const onComplete = vi.fn();
+    root.addEventListener("complete", onComplete);
+    broken(true);
+    type(input, "1");
+    stop();
+    expect(onComplete).toHaveBeenCalledOnce();
   });
 
   it("handles autofill — a whole value set at once fires `complete` once", () => {
@@ -116,6 +153,7 @@ describe("x-otp-input", () => {
     input.value = "654321";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     expect(root.value).toBe("654321");
+    flush();
     expect(slots(root)).toEqual(["6", "5", "4", "3", "2", "1"]);
     expect(onComplete).toHaveBeenCalledExactlyOnceWith("654321");
   });
@@ -138,10 +176,30 @@ describe("x-otp-input", () => {
     expect(bad).toBe(false); // preventDefault called
   });
 
+  it("follows a new pattern after the effect that created it ran again", () => {
+    const again = signal(0);
+    let root!: XOtpInput;
+    const stop = renderEffect(() => {
+      again();
+      root ??= document.body.appendChild(document.createElement("x-otp-input"));
+    });
+    const input = root.shadowRoot!.querySelector("input")!;
+    root.pattern = "[0-9]";
+    type(input, "a1");
+    expect(root.value).toBe("1");
+    again(1);
+    flush();
+    root.pattern = "[a-z]";
+    type(input, "b2");
+    expect(root.value).toBe("b");
+    stop();
+  });
+
   it("handles paste through the pattern + maxlength", () => {
     const { root, input } = mount({ maxlength: "6", pattern: "[0-9]" });
     pasteInto(input, "12-34-56-99");
     expect(root.value).toBe("123456");
+    flush();
     expect(slots(root)).toEqual(["1", "2", "3", "4", "5", "6"]);
   });
 
@@ -155,6 +213,7 @@ describe("x-otp-input", () => {
   it("reflects programmatic value changes to the cells + input", () => {
     const { root } = mount({ maxlength: "6" });
     root.value = "999";
+    flush();
     expect(slots(root)).toEqual(["9", "9", "9", "", "", ""]);
     expect(root.shadowRoot!.querySelector("input")!.value).toBe("999");
   });
@@ -170,6 +229,7 @@ describe("x-otp-input", () => {
     const { root, input } = mount({ maxlength: "6" });
     type(input, "123456");
     root.formResetCallback();
+    flush();
     expect(root.value).toBe("");
     expect(slots(root)).toEqual(["", "", "", "", "", ""]);
   });
@@ -178,6 +238,7 @@ describe("x-otp-input", () => {
     const { root, input } = mount({ maxlength: "6", disabled: "" });
     expect(input.disabled).toBe(true);
     root.disabled = false;
+    flush();
     expect(input.disabled).toBe(false);
   });
 });

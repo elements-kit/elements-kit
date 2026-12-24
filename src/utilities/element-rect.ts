@@ -1,4 +1,5 @@
 import {
+  COMPUTED,
   computed,
   type Computed,
   type MaybeReactive,
@@ -6,7 +7,7 @@ import {
   resolve,
   signal,
 } from "@/signals/index.ts";
-import { COMPUTED, getActiveSub } from "@/signals/lib.ts";
+import { getActiveSub } from "@/signals/lib.ts";
 import { createResizeObserver } from "./resize-observer.ts";
 
 /** An element's viewport box, one reactive field each. */

@@ -3,15 +3,15 @@ title: Scopes
 description: Where effects live, when they dispose, and how to attach reactive code to custom elements.
 ---
 
-Every `effect`, and `onCleanup` belongs to a **scope**. When the scope disposes, everything inside it tears down. Most JSX boundaries create a scope for you — knowing which ones, and where that scope is missing, is the whole contract.
+Every `effect`, `computed` and `onCleanup` belongs to a **scope**. When the scope disposes, everything inside it tears down. Most JSX boundaries create a scope for you — knowing which ones, and where that scope is missing, is the whole contract.
 
 ## The table
 
 | Boundary | Auto-scoped | Disposed when |
 |----------|-------------|---------------|
-| Function component body — `(props) => <el/>` | yes | the element is removed |
-| Intrinsic or class element — `<div/>`, `<MyClass/>` | yes | the element is removed |
-| Fragment — `<>...</>` | yes (via the JSX transform) | the fragment's disposables run |
+| Function component body — `(props) => <el/>` | yes | the scope that created it ends or re-runs |
+| Intrinsic or class element — `<div/>`, `<MyClass/>` | yes | the scope that created it ends or re-runs |
+| Fragment — `<>...</>` | yes (via the JSX transform) | the scope that created it ends or re-runs |
 | Reactive child slot — `{() => signal()}` | yes | the slot updates or its parent unmounts |
 | `<For>` render callback, per item | yes | the item's key leaves `each`, or the list unmounts |
 | Custom element `connectedCallback` | **no** — opt in with `render` | you call the returned `unmount` in `disconnectedCallback` |
@@ -21,7 +21,7 @@ If you write `onCleanup(...)` or `effect(...)` inside any of the first five rows
 
 ## `render` — mount with a scoped lifetime
 
-`render(target, setup)` runs `setup` inside a detached `effectScope`, appends its returned node to `target`, and hands back a single `unmount` thunk. Calling `unmount` removes the node from the DOM, disposes its `Symbol.dispose` hook, and tears down every `effect` / `onCleanup` registered inside `setup`.
+`render(target, setup)` runs `setup` inside a detached `effectScope`, appends its returned node to `target`, and hands back a single `unmount` thunk. Calling `unmount` removes the node from the DOM and ends everything created inside `setup`: elements, effects and `onCleanup` callbacks.
 
 ### Mounting an app
 
@@ -68,10 +68,12 @@ class Clock extends HTMLElement {
 ```
 
 <Callout type="warn" title="Effects must live inside the render callback">
-Put every `effect` and `onCleanup` **inside** the `render` callback. Anything created outside — in the constructor, a field initializer, or `attributeChangedCallback` — has no owning scope and will not stop when the element disconnects. The same rule applies to effects started from a timer or event handler: create them inside the `render` callback, not on first event. `computed` is exempt — it's lazy and disposes itself when it has no subscribers, so a class-field `computed` is fine.
+Put every `effect` and `onCleanup` **inside** the `render` callback. Anything created outside — in the constructor, a field initializer, or `attributeChangedCallback` — has no owning scope and will not stop when the element disconnects. The same rule applies to effects started from a timer or event handler: create them inside the `render` callback, not on first event. A `computed` created outside any scope is fine — it's lazy and disposes itself when it has no subscribers. One created inside a scope belongs to it and stops updating when the scope ends, so don't hand it to code that outlives the scope.
+
+The same goes for elements: one made on a click, in a timer or after an `await` has no owner. Slots, `<For>` and `render` only show and hide it, so it runs until you call `element[Symbol.dispose]()`, which also stops the elements inside it.
 </Callout>
 
-`render` runs `setup` inside an `effectScope` detached from any enclosing effect — re-running an outer effect won't tear your scope down; only calling the returned `unmount` will.
+`render` runs `setup` inside an `effectScope` detached from any enclosing effect — re-running an outer effect won't tear your scope down; only calling the returned `unmount` will. To detach a scope of your own, create it with `runWithOwner(undefined, …)` — see [Owners](/signals#owners). `untracked` does not detach.
 
 ## Why `For` items get their own scope
 
@@ -80,9 +82,9 @@ Each `<For>` item runs its render callback inside its own `effectScope`. `onClea
 ```tsx
 <For each={rows} by={(r) => r.id}>
   {(row) => {
-    const off = subscribe(row.id);
+    const off = subscribe(row().id);
     onCleanup(off); // fires when this row is removed
-    return <li>{row.label}</li>;
+    return <li>{() => row().label}</li>;
   }}
 </For>
 ```

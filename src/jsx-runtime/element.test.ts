@@ -2,10 +2,11 @@ import { describe, it, expect, vi } from "vitest";
 import {
   signal,
   computed,
-  effect,
+  renderEffect,
   effectScope,
   onCleanup,
   resolve,
+  flush,
 } from "../signals";
 import { createElement, disposeElement } from "./element";
 import { For } from "@/for";
@@ -32,7 +33,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     const s = signal(0);
 
     mount(() => {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy();
       });
@@ -47,7 +48,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     const s = signal(0);
 
     mount(() => {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy();
       });
@@ -56,6 +57,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
 
     spy.mockClear();
     s(1);
+    flush();
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
@@ -64,7 +66,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     const s = signal(0);
 
     const el = mount(() => {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy();
       });
@@ -74,6 +76,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     spy.mockClear();
     disposeElement(el);
     s(1);
+    flush();
     expect(spy).not.toHaveBeenCalled();
   });
 
@@ -83,11 +86,11 @@ describe("createElement (function component) — effectScope lifecycle", () => {
 
     const el = mount(() => {
       effectScope(() => {
-        effect(() => {
+        renderEffect(() => {
           s();
           spy();
         });
-        effect(() => {
+        renderEffect(() => {
           s();
           spy();
         });
@@ -98,13 +101,14 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     spy.mockClear();
     disposeElement(el);
     s(1);
+    flush();
     expect(spy).not.toHaveBeenCalled();
   });
 
   it("onCleanup registered in component effect fires on disposeElement", () => {
     const cleanup = vi.fn();
     const el = mount(() => {
-      effect(() => {
+      renderEffect(() => {
         onCleanup(cleanup);
       });
       return document.createElement("div");
@@ -120,7 +124,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     const s = signal(0);
 
     const el = mount(() => {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy();
       });
@@ -131,6 +135,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     disposeElement(el);
     expect(() => disposeElement(el)).not.toThrow();
     s(1);
+    flush();
     expect(spy).not.toHaveBeenCalled();
   });
 
@@ -140,7 +145,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
 
     // null return — scope must be disposed inline
     const el = mount(() => {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy();
       });
@@ -150,6 +155,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     expect(el).toBeNull();
     spy.mockClear();
     s(1);
+    flush();
     // scope was disposed immediately, effect must not re-run
     expect(spy).not.toHaveBeenCalled();
   });
@@ -165,7 +171,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     const s = signal(0);
 
     const child1 = createElement(() => {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy1();
       });
@@ -173,7 +179,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     }, {}) as Element;
 
     const child2 = createElement(() => {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy2();
       });
@@ -188,6 +194,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     spy2.mockClear();
     disposeElement(parent);
     s(1);
+    flush();
 
     expect(spy1).not.toHaveBeenCalled();
     expect(spy2).not.toHaveBeenCalled();
@@ -202,7 +209,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     const parent = createElement("div", {
       children: () =>
         createElement(() => {
-          effect(() => {
+          renderEffect(() => {
             s();
             spy();
           });
@@ -213,6 +220,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     spy.mockClear();
     disposeElement(parent);
     s(1);
+    flush();
     expect(spy).not.toHaveBeenCalled();
   });
 
@@ -223,7 +231,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     // into a child effectScope so it fires on parent teardown.
     //
     // Each item must be rendered via createElement so it gets a Symbol.dispose
-    // — For's cleanEntry calls disposeElement which requires it.
+    // — For's disposeRange calls disposeElement which requires it.
     const spy = vi.fn();
     const s = signal(0);
 
@@ -232,7 +240,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
       by: (item: any) => item.id,
       children: () =>
         createElement(() => {
-          effect(() => {
+          renderEffect(() => {
             s();
             spy();
           });
@@ -251,6 +259,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     spy.mockClear();
     disposeFor?.();
     s(1);
+    flush();
     expect(spy).not.toHaveBeenCalled();
   });
 
@@ -267,7 +276,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
       by: (item: any) => item.id,
       children: () =>
         createElement(() => {
-          effect(() => {
+          renderEffect(() => {
             s();
             spy();
           });
@@ -280,6 +289,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     spy.mockClear();
     disposeElement(parent);
     s(1);
+    flush();
     expect(spy).not.toHaveBeenCalled();
   });
 
@@ -288,7 +298,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     const s = signal(0);
 
     const el = mount(() => {
-      effect(() => {
+      renderEffect(() => {
         s();
         onCleanup(bodyCleanup);
       });
@@ -301,6 +311,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     // clear again so we can check no extra calls after signal write
     bodyCleanup.mockClear();
     s(99);
+    flush();
     expect(bodyCleanup).not.toHaveBeenCalled();
   });
 });
@@ -316,14 +327,16 @@ describe("createElement (function component) — props pass through raw", () => 
 
     mount(
       (props: { count: () => number }) => {
-        effect(() => seen.push(props.count()));
+        renderEffect(() => seen.push(props.count()));
         return document.createElement("div");
       },
       { count },
     );
 
     count(1);
+    flush();
     count(2);
+    flush();
     expect(seen).toEqual([0, 1, 2]);
   });
 
@@ -374,7 +387,7 @@ describe("createElement (function component) — props pass through raw", () => 
     const seen: number[] = [];
 
     const Child = (props: any) => {
-      effect(() => seen.push(props.value()));
+      renderEffect(() => seen.push(props.value()));
       return document.createElement("span");
     };
 
@@ -385,6 +398,7 @@ describe("createElement (function component) — props pass through raw", () => 
     );
 
     count(11);
+    flush();
     expect(seen).toEqual([10, 11]);
   });
 
@@ -395,13 +409,14 @@ describe("createElement (function component) — props pass through raw", () => 
 
     mount(
       (props: any) => {
-        effect(() => seen.push(props.double()));
+        renderEffect(() => seen.push(props.double()));
         return document.createElement("div");
       },
       { double },
     );
 
     count(5);
+    flush();
     expect(seen).toEqual([4, 10]);
   });
 
@@ -482,6 +497,7 @@ describe("class and style vs their namespaces", () => {
     expect(el.className).toBe("w-full active");
 
     cls("w-1/2");
+    flush();
     // Order is not meaningful; both must be present and the old token gone.
     expect([...el.classList].sort()).toEqual(["active", "w-1/2"]);
   });
@@ -494,6 +510,7 @@ describe("class and style vs their namespaces", () => {
     } as never) as HTMLElement;
 
     cls("a");
+    flush();
     expect(el.className).toBe("a active");
   });
 
@@ -521,6 +538,7 @@ describe("class and style vs their namespaces", () => {
     } as never) as HTMLElement;
 
     css("width: 50%");
+    flush();
     expect(el.style.getPropertyValue("color")).toBe("red");
     expect(el.style.getPropertyValue("width")).toBe("50%");
 
@@ -531,6 +549,7 @@ describe("class and style vs their namespaces", () => {
     } as never) as HTMLElement;
 
     obj({ top: "3px" });
+    flush();
     expect(el2.style.getPropertyValue("color")).toBe("red");
     expect(el2.style.getPropertyValue("top")).toBe("3px");
     // Object form merges, so a key that leaves the object is not cleared.
@@ -577,15 +596,49 @@ describe("event handlers", () => {
     expect(second).not.toHaveBeenCalled();
 
     handler(second);
+    flush();
     btn.click();
     expect(second).toHaveBeenCalledTimes(1);
     // Old handler detached — not called again.
     expect(first).toHaveBeenCalledTimes(1);
   });
+
+  it("a computed handler reads the current value on each click", () => {
+    const name = signal("Ann");
+    const seen: string[] = [];
+    const btn = createElement("button", {
+      "on:click": computed(() => () => seen.push(name())),
+    }) as HTMLButtonElement;
+    expect(seen).toEqual([]);
+
+    btn.click();
+    name("Bob");
+    flush();
+    expect(seen).toEqual(["Ann"]);
+
+    btn.click();
+    expect(seen).toEqual(["Ann", "Bob"]);
+  });
+
+  it("a computed that picks another handler swaps it at the flush", () => {
+    const editing = signal(false);
+    const seen: string[] = [];
+    const edit = () => seen.push("edit");
+    const save = () => seen.push("save");
+    const btn = createElement("button", {
+      "on:click": computed(() => (editing() ? save : edit)),
+    }) as HTMLButtonElement;
+
+    editing(true);
+    btn.click();
+    flush();
+    btn.click();
+    expect(seen).toEqual(["edit", "save"]);
+  });
 });
 
 // ---------------------------------------------------------------------------
-// React-compat input defaults: `defaultValue` / `defaultChecked` map to IDL
+// Input defaults: `defaultValue` / `defaultChecked` map to IDL
 // properties (not the literal attribute name).
 // ---------------------------------------------------------------------------
 
@@ -614,6 +667,7 @@ describe("input defaults", () => {
     const input = createElement("input", { defaultValue: v }) as HTMLInputElement;
     expect(input.defaultValue).toBe("first");
     v("second");
+    flush();
     expect(input.defaultValue).toBe("second");
   });
 });

@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { batch, effect, onCleanup, signal, untracked } from "@/signals/index.ts";
+import {
+  batch,
+  renderEffect,
+  effectScope,
+  flush,
+  onCleanup,
+  signal,
+  untracked,
+} from "@/signals/index.ts";
 import { Async, async as asyncOp } from "./async.ts";
 import { createInterval } from "./interval.ts";
 
@@ -17,7 +25,7 @@ describe("Async", () => {
   it("is reactive as a computed signal (effect)", async () => {
     const op = asyncOp((x: number) => Promise.resolve(x * 2));
     const values: (number | undefined)[] = [];
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       values.push(op());
     });
     op.run(2);
@@ -137,7 +145,7 @@ describe("Async", () => {
   it("is reactive — effect reruns when state transitions to fulfilled", async () => {
     const op = asyncOp(() => Promise.resolve(10));
     const snapshots: Array<string> = [];
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       snapshots.push(op.state);
     });
     op.start();
@@ -150,7 +158,7 @@ describe("Async", () => {
   it("is reactive — effect sees value after fulfillment", async () => {
     const op = asyncOp(() => Promise.resolve(99));
     const values: Array<number | undefined> = [];
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       values.push(op.value as number | undefined);
     });
     op.start();
@@ -163,7 +171,7 @@ describe("Async", () => {
     const err = new Error("x");
     const op = asyncOp(() => Promise.reject(err));
     const reasons: unknown[] = [];
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       reasons.push(op.reason);
     });
     op.start();
@@ -214,6 +222,7 @@ describe("Async", () => {
     op.start();
     expect(op.pending).toBe(true);
     id(2); // triggers re-run — new pending promise
+    flush();
     expect(op.pending).toBe(true);
     d.resolve(5);
     op.stop();
@@ -271,12 +280,13 @@ describe("Async", () => {
   it("reset() is reactive — dependents see the cleared result", async () => {
     const op = asyncOp((x: number) => Promise.resolve(x * 2));
     const values: (number | undefined)[] = [];
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       values.push(op());
     });
     op.run(2);
     await op;
     op.reset();
+    flush();
     stop();
     expect(values.at(-1)).toBeUndefined();
   });
@@ -398,7 +408,7 @@ describe("Async", () => {
   it("state and value update atomically — no inconsistent intermediate state", async () => {
     const op = asyncOp(() => Promise.resolve(7));
     const snapshots: Array<{ state: string; value: number | undefined }> = [];
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       snapshots.push({ state: op.state, value: op.value as number | undefined });
     });
     op.start();
@@ -467,6 +477,7 @@ describe("Async dropped runs", () => {
     const reasons = await unhandledRejections(() => {
       op.start();
       id(2);
+      flush();
       runs.get(1)!.reject(new Error("aborted"));
     });
     op.stop();
@@ -501,7 +512,7 @@ describe("Async: restart-when-idle effect + reset()", () => {
 
   function keepAlive<T>(q: Async<undefined, T>, how: "start" | "run" = "start") {
     const log = { starts: 0, states: [] as string[] };
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       const state = q.state;
       log.states.push(state);
       if (state !== "idle") return;
@@ -513,6 +524,40 @@ describe("Async: restart-when-idle effect + reset()", () => {
     });
     return { log, stop };
   }
+
+  it("the started run still follows its input after the keep-alive effect re-runs", async () => {
+    const k = signal(0);
+    let calls = 0;
+    const q = asyncOp(async () => {
+      calls++;
+      return k();
+    });
+    const { stop } = keepAlive(q);
+    await q;
+    flush();
+    k(1);
+    flush();
+    await q;
+    expect(calls).toBe(2);
+    expect(q.value).toBe(1);
+    stop();
+    q.stop();
+  });
+
+  it("start() stops with the scope that created the op", () => {
+    const k = signal(0);
+    let calls = 0;
+    const dispose = effectScope(() => {
+      asyncOp(async () => {
+        calls++;
+        return k();
+      }).start();
+    });
+    dispose();
+    k(1);
+    flush();
+    expect(calls).toBe(1);
+  });
 
   it("restarts after reset()", async () => {
     const q = asyncOp(async () => undefined);
@@ -534,6 +579,7 @@ describe("Async: restart-when-idle effect + reset()", () => {
       expect(q.state).toBe("fulfilled");
       expect(q.value).toBe(i);
       q.reset();
+      flush();
       expect(log.starts).toBe(i + 1);
       expect(q.state).toBe("pending");
     }
@@ -543,7 +589,7 @@ describe("Async: restart-when-idle effect + reset()", () => {
     q.stop();
   });
 
-  it("reset() while pending restarts synchronously, repeatedly", async () => {
+  it("reset() while pending restarts on the next flush, repeatedly", async () => {
     const pending: ReturnType<typeof deferred<number>>[] = [];
     const q = asyncOp(() => {
       const d = deferred<number>();
@@ -554,6 +600,7 @@ describe("Async: restart-when-idle effect + reset()", () => {
     expect(q.state).toBe("pending");
     for (let i = 2; i <= 4; i++) {
       q.reset();
+      flush();
       expect(log.starts).toBe(i);
       expect(q.state).toBe("pending");
     }
@@ -595,9 +642,11 @@ describe("Async: restart-when-idle effect + reset()", () => {
     await q.catch(() => {});
     expect(q.state).toBe("rejected");
     q.reset();
+    flush();
     expect(log.starts).toBe(2);
     await q.catch(() => {});
     q.reset();
+    flush();
     expect(log.starts).toBe(3);
     await q.catch(() => {});
     stop();
@@ -611,6 +660,7 @@ describe("Async: restart-when-idle effect + reset()", () => {
     for (let i = 1; i <= 3; i++) {
       await q;
       q.reset();
+      flush();
       expect(log.starts).toBe(i + 1);
     }
     await q;
@@ -622,7 +672,7 @@ describe("Async: restart-when-idle effect + reset()", () => {
   it("start() called tracked (no untracked) from the effect restarts after reset()", async () => {
     let starts = 0;
     const q = asyncOp(async () => undefined);
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       if (q.state !== "idle") return;
       starts++;
       q.start();
@@ -630,23 +680,28 @@ describe("Async: restart-when-idle effect + reset()", () => {
     expect(starts).toBe(1);
     await q;
     q.reset();
+    flush();
     expect(starts).toBe(2);
     q.reset();
+    flush();
     expect(starts).toBe(3);
     stop();
     q.stop();
   });
 
-  it("reset() inside batch() restarts once at batch end", async () => {
+  it("reset() inside batch() restarts once, on the flush after the batch", async () => {
     const q = asyncOp(async () => undefined);
     const { log, stop } = keepAlive(q);
     await q;
     batch(() => {
       q.reset();
+      flush();
       expect(log.starts).toBe(1);
     });
+    flush();
     expect(log.starts).toBe(2);
     batch(() => batch(() => q.reset()));
+    flush();
     expect(log.starts).toBe(3);
     stop();
     q.stop();
@@ -655,7 +710,7 @@ describe("Async: restart-when-idle effect + reset()", () => {
   it("start() inside batch() within the effect, then reset()", async () => {
     let starts = 0;
     const q = asyncOp(async () => undefined);
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       if (q.state !== "idle") return;
       untracked(() => {
         starts++;
@@ -664,8 +719,10 @@ describe("Async: restart-when-idle effect + reset()", () => {
     });
     expect(starts).toBe(1);
     q.reset();
+    flush();
     expect(starts).toBe(2);
     q.reset();
+    flush();
     expect(starts).toBe(3);
     stop();
     q.stop();
@@ -674,13 +731,14 @@ describe("Async: restart-when-idle effect + reset()", () => {
   it("an unrelated observer of state sees the reset and the restart once each", async () => {
     const q = asyncOp(async () => undefined);
     const seen: string[] = [];
-    const watch = effect(() => {
+    const watch = renderEffect(() => {
       seen.push(q.state);
     });
     const { log, stop } = keepAlive(q);
     await q;
     seen.length = 0;
     q.reset();
+    flush();
     // One run per transition: the reset, then the restart.
     expect(seen).toEqual(["idle", "pending"]);
     expect(log.starts).toBe(2);
@@ -698,5 +756,124 @@ describe("Async: restart-when-idle effect + reset()", () => {
     await tick();
     expect(log.starts).toBe(1);
     expect(q.state).toBe("idle");
+  });
+});
+
+describe("async() run inside a scope", () => {
+  const pending = () => {
+    let resolve!: (value: string) => void;
+    const op = asyncOp(() => new Promise<string>((r) => (resolve = r)));
+    return { op, resolve: (value: string) => resolve(value) };
+  };
+
+  it("still gives its result after the scope is disposed", async () => {
+    const { op, resolve } = pending();
+    const stop = effectScope(() => {
+      op.run();
+    });
+    // Read once, so the derived value is cached before the scope goes.
+    expect(op()).toBeUndefined();
+    stop();
+    resolve("data");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(op.state).toBe("fulfilled");
+    expect(op.result).toBe("data");
+    expect(op()).toBe("data");
+  });
+
+  it("still gives its result after stop() and a disposed scope", async () => {
+    const { op, resolve } = pending();
+    const stop = effectScope(() => {
+      op.run();
+    });
+    expect(op()).toBeUndefined();
+    op.stop();
+    stop();
+    resolve("data");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(op.state).toBe("fulfilled");
+    expect(op.result).toBe("data");
+    expect(op()).toBe("data");
+  });
+});
+
+describe("Async: run() belongs to the scope that created the op", () => {
+  /** An op that never settles and counts its cleanups. */
+  function pendingOp() {
+    const log = { runs: 0, ended: 0 };
+    const op = asyncOp<number, void>(() => {
+      log.runs++;
+      onCleanup(() => log.ended++);
+      return new Promise<void>(() => {});
+    });
+    return { log, op };
+  }
+
+  it("goes on when the effect that ran it re-runs from the op's own state", () => {
+    const { log, op } = pendingOp();
+    const stop = renderEffect(() => {
+      if (op.state === "idle") untracked(() => op.run(1));
+    });
+    flush();
+    expect(log).toEqual({ runs: 1, ended: 0 });
+    stop();
+    op.stop();
+    expect(log.ended).toBe(1);
+  });
+
+  it("is replaced when an effect runs it again", () => {
+    const { log, op } = pendingOp();
+    const id = signal(1);
+    const stop = renderEffect(() => {
+      op.run(id());
+    });
+    id(2);
+    flush();
+    expect(log).toEqual({ runs: 2, ended: 1 });
+    stop();
+    op.stop();
+  });
+
+  it("goes on when the effect re-runs without running it", () => {
+    const { log, op } = pendingOp();
+    const id = signal(1);
+    const stop = renderEffect(() => {
+      if (id()) op.run(id());
+    });
+    id(0);
+    flush();
+    expect(log).toEqual({ runs: 1, ended: 0 });
+    stop();
+    op.stop();
+  });
+
+  it("goes on after the calling scope ends, for an op created outside", () => {
+    const { log, op } = pendingOp();
+    effectScope(() => {
+      op.run(1);
+    })();
+    expect(log.ended).toBe(0);
+    op.stop();
+    expect(log.ended).toBe(1);
+  });
+
+  it("ends with the creating scope, also when run from outside it", () => {
+    let made!: ReturnType<typeof pendingOp>;
+    const dispose = effectScope(() => {
+      made = pendingOp();
+    });
+    made.op.run(1);
+    expect(made.log.ended).toBe(0);
+    dispose();
+    expect(made.log.ended).toBe(1);
+  });
+
+  it("ends at once when run after the creating scope ended", () => {
+    let made!: ReturnType<typeof pendingOp>;
+    effectScope(() => {
+      made = pendingOp();
+    })();
+    made.op.run(1);
+    expect(made.log).toEqual({ runs: 1, ended: 1 });
   });
 });

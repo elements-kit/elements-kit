@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { effect, onCleanup, signal } from "./index";
+import { renderEffect, flush, onCleanup, signal } from "./index";
 import { scope } from "./scope";
 
 describe("scope", () => {
@@ -15,15 +15,17 @@ describe("scope", () => {
     const seen: number[] = [];
 
     const [, stop] = scope(() => {
-      effect(() => seen.push(count()));
+      renderEffect(() => seen.push(count()));
     });
 
     expect(seen).toEqual([0]);
     count(1);
+    flush();
     expect(seen).toEqual([0, 1]);
 
     stop();
     count(2);
+    flush();
     expect(seen).toEqual([0, 1]);
   });
 
@@ -42,7 +44,7 @@ describe("scope", () => {
     const log: string[] = [];
     let lastStop: (() => void) | undefined;
 
-    const dispose = effect(() => {
+    const dispose = renderEffect(() => {
       tick();
       const [, stop] = scope(() => {
         onCleanup(() => log.push("inner"));

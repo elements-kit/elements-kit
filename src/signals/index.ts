@@ -1,25 +1,150 @@
 export {
-  signal,
-  isSignal,
-  computed,
-  isComputed,
-  effect,
-  isEffect,
-  effectScope,
-  isEffectScope,
   trigger,
-  batch,
   onCleanup,
   untracked,
-  SIGNAL,
-  COMPUTED,
-  EFFECT,
-  EFFECT_SCOPE,
-  SEED,
-  CLAIM,
+  flush,
+  getOwner,
+  runWithOwner,
 } from "./lib";
-import { isSignal, isComputed, signal, computed } from "./lib";
+export type { OwnerNode } from "./lib";
+import {
+  signal as createSignal,
+  computed as createComputed,
+  effect as runEffect,
+  effectScope as createScope,
+  errorBoundary as createBoundary,
+  startBatch,
+  endBatch,
+  onFlush as afterFlush,
+  POST,
+} from "./lib";
+import { effectsInert } from "./mode";
 import "../polyfill";
+
+// Registry symbols: brand checks must hold across duplicate copies of the runtime.
+export const SIGNAL = Symbol.for("elements-kit.signal");
+export const COMPUTED = Symbol.for("elements-kit.computed");
+export const EFFECT = Symbol.for("elements-kit.effect");
+export const EFFECT_SCOPE = Symbol.for("elements-kit.effectScope");
+
+/** @internal Method key for settling an async wrapper from a server snapshot. */
+export const SEED = Symbol.for("elements-kit.seed");
+
+/** @internal Method key for the hydrate claim protocol on async wrappers. */
+export const CLAIM = Symbol.for("elements-kit.claim");
+
+const brand = { value: true } as const;
+
+function branded(value: unknown, key: symbol): boolean {
+  return (
+    value != null && (value as Record<symbol, unknown>)[key] === true
+  );
+}
+
+/** `true` if `fn` is a handle created by {@link signal}. */
+export function isSignal(fn: unknown): boolean {
+  return branded(fn, SIGNAL);
+}
+
+/** `true` if `fn` is a handle created by {@link computed}. */
+export function isComputed(fn: unknown): boolean {
+  return branded(fn, COMPUTED);
+}
+
+/** `true` if `fn` is a stop function returned by {@link renderEffect} or {@link effect}. */
+export function isEffect(fn: unknown): boolean {
+  return branded(fn, EFFECT);
+}
+
+/** `true` if `fn` is a stop function returned by {@link effectScope}. */
+export function isEffectScope(fn: unknown): boolean {
+  return branded(fn, EFFECT_SCOPE);
+}
+
+/** Creates a mutable reactive value: call with no argument to read, with one to write. */
+export function signal<T>(): Updater<T> & Computed<T>;
+export function signal<T>(initialValue: T): Updater<T> & Computed<T>;
+export function signal<T>(initialValue?: T): Updater<T> & Computed<T> {
+  const handle = createSignal(initialValue) as Updater<T> & Computed<T>;
+  Object.defineProperty(handle, SIGNAL, brand);
+  return handle;
+}
+
+/** Creates a derived value, recomputed lazily when a source it read changed. */
+export function computed<T>(getter: (previousValue?: T) => T): () => T {
+  // A signal takes an argument as a write: don't pass it the previous value.
+  const handle = createComputed(isReactive(getter) ? () => getter() : getter);
+  Object.defineProperty(handle, COMPUTED, brand);
+  return handle;
+}
+
+const inertStop = (): void => {};
+
+/**
+ * Runs `fn` now and again when a source it read changes; returns a stop function.
+ * Later runs come with the page's own updates, before every {@link effect}.
+ * For what can't wait for an `effect`; JSX updates the DOM with it.
+ * A function returned by `fn` is a cleanup, like one passed to {@link onCleanup}.
+ * During a server render it does not run and returns a no-op stop.
+ */
+export function renderEffect(fn: () => void): () => void {
+  if (effectsInert()) return inertStop;
+  const stop = runEffect(fn);
+  Object.defineProperty(stop, EFFECT, brand);
+  return stop;
+}
+
+/**
+ * Like {@link renderEffect}, but every run, the first one too, waits for the flush and
+ * comes after every `renderEffect`: the DOM is up to date. The one to use by default.
+ */
+export function effect(fn: () => void): () => void {
+  if (effectsInert()) return inertStop;
+  const stop = runEffect(fn, POST);
+  Object.defineProperty(stop, EFFECT, brand);
+  return stop;
+}
+
+/**
+ * Runs `fn` once, after the pending effects. Use it for one step after a write,
+ * also inside an effect, a computed or a cleanup, where `flush()` does nothing. Inert during a server render.
+ */
+export function onFlush(fn: () => void): void {
+  if (!effectsInert()) afterFlush(fn);
+}
+
+/** Owns the effects created in `fn`; the returned function stops them all. */
+export function effectScope(fn: () => void): () => void {
+  const stop = createScope(fn);
+  Object.defineProperty(stop, EFFECT_SCOPE, brand);
+  return stop;
+}
+
+/**
+ * Returns an accessor for what `fn` returns, or for `fallback(error, reset)` while something created in `fn` is failing.
+ * `error()` is the latest error; `reset` runs what failed again.
+ */
+export function errorBoundary<T, U>(
+  fn: () => T,
+  fallback: (error: () => unknown, reset: () => void) => U,
+): () => T | U {
+  const handle = createBoundary(fn, fallback);
+  Object.defineProperty(handle, COMPUTED, brand);
+  return handle;
+}
+
+/**
+ * Runs `fn` and holds effects back until it returns.
+ * @deprecated Writes are already grouped until the next flush: write directly, before any `flush()`.
+ */
+export function batch(fn: () => void): void {
+  startBatch();
+  try {
+    fn();
+  } finally {
+    endBatch();
+  }
+}
 
 /**
  * Type-guard: `true` when `value` is a reactive source (`signal` or `computed`),
@@ -61,7 +186,7 @@ export type Computed<T> = () => T;
  *
  * const count: Signal<number> = signal(0);
  * count();   // read → 0 (subscribes the active scope)
- * count(5);  // write → notifies subscribers
+ * count(5);  // write → queues the effects that read it
  * ```
  */
 export type Signal<T> = Updater<T> & Computed<T>;

@@ -3,6 +3,7 @@ import { render } from "@/render";
 import { createHotElement } from "@/jsx-runtime/hot";
 import { HMR_SLOT } from "./hmr-slot";
 import hmr, { type IslandRecord } from "./hmr-runtime";
+import { flush } from "@/signals";
 
 /** Mount `Component` into a fresh host the way astro-client does. */
 function mount(Component: () => Node): [HTMLElement, IslandRecord] {
@@ -79,6 +80,7 @@ describe("hmr registry", () => {
     const unmount = render(host, () => createHotElement(Before));
 
     expect(hmr.swap({ default: Before }, { default: After })).toBe(true);
+    flush();
     expect(host.textContent).toBe("after");
 
     unmount();

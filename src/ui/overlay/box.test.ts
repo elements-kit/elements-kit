@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effect, effectScope, signal } from "@/signals/index.ts";
+import { renderEffect, effectScope, signal, flush } from "@/signals/index.ts";
 import { MarginBox, ViewportBox, WINDOW_BOX } from "./box.ts";
 
 /** Edges at x 300→420, y 260→300. */
@@ -80,12 +80,14 @@ describe("MarginBox", () => {
     const margin = new MarginBox(inner(), 10);
     const seen: number[] = [];
     effectScope(() => {
-      effect(() => seen.push(margin.y));
+      renderEffect(() => seen.push(margin.y));
     });
     expect(seen).toEqual([250]);
     margin.top = 40;
+    flush();
     expect(seen).toEqual([250, 220]);
     margin.box = { x: 0, y: 0, w: 0, h: 0 };
+    flush();
     expect(seen).toEqual([250, 220, -40]);
   });
 
@@ -117,7 +119,7 @@ describe("ViewportBox", () => {
     const box = new ViewportBox();
     const seen: number[] = [];
     effectScope(() => {
-      effect(() => seen.push(box.h));
+      renderEffect(() => seen.push(box.h));
     });
 
     const height = window.innerHeight - 120;
@@ -126,6 +128,7 @@ describe("ViewportBox", () => {
       get: () => height,
     });
     window.dispatchEvent(new Event("resize"));
+    flush();
 
     expect(seen.at(-1)).toBe(height);
   });

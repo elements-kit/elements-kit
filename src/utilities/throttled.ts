@@ -1,4 +1,4 @@
-import { type Computed, effect, signal } from "../signals/index.ts";
+import { type Computed, renderEffect, signal } from "../signals/index.ts";
 import { createTimeout } from "@/utilities/timeout.ts";
 
 /**
@@ -6,7 +6,7 @@ import { createTimeout } from "@/utilities/timeout.ts";
  * `interval` milliseconds.  A trailing-edge update is scheduled so the final
  * value is never lost.
  *
- * The initial value is read synchronously.
+ * The initial value is read synchronously; later changes are seen on the next flush.
  *
  * @example
  * ```ts
@@ -37,7 +37,7 @@ export function createThrottled<T>(
     false,
   );
 
-  effect(() => {
+  renderEffect(() => {
     latest = getter();
 
     if (firstRun) {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { signal, onCleanup } from "@/signals";
+import { signal, onCleanup, flush } from "@/signals";
 import { render } from "@/render";
 // Importing the registry installs it, which is what makes the wrapper active —
 // without an accept boundary anywhere, `createHotElement` stays a passthrough.
@@ -33,6 +33,7 @@ describe("createHotElement", () => {
 
     expect(host.textContent).toBe("old");
     expect(updateCells({ default: Old }, { default: New })).toBe(true);
+    flush();
     expect(host.textContent).toBe("new");
 
     unmount();
@@ -52,9 +53,11 @@ describe("createHotElement", () => {
 
     const { host, unmount } = mount(() => createHotElement(Parent));
     count(7);
+    flush();
     expect(host.textContent).toContain("7");
 
     updateCells({ Child }, { Child: Child2 });
+    flush();
 
     // The whole point of Phase 2: the child's markup is new, the parent's
     // signal kept its value instead of being rebuilt from scratch.
@@ -76,6 +79,7 @@ describe("createHotElement", () => {
     expect(cleanup).not.toHaveBeenCalled();
 
     updateCells({ default: Old }, { default: New });
+    flush();
     expect(cleanup).toHaveBeenCalledTimes(1);
 
     unmount();
@@ -97,6 +101,7 @@ describe("createHotElement", () => {
     expect(host.textContent).toBe("old");
 
     expect(updateCells({ default: Old }, { default: New })).toBe(true);
+    flush();
     expect(host.textContent).toBe("new");
 
     unmount();
@@ -114,6 +119,7 @@ describe("createHotElement", () => {
     expect(host.textContent).toBe("oldold");
 
     updateCells({ default: Old }, { default: New });
+    flush();
     expect(host.textContent).toBe("newnew");
 
     unmount();
@@ -130,6 +136,7 @@ describe("createHotElement", () => {
     expect(host.textContent).toBe("leaf1");
 
     updateCells({ Leaf }, { Leaf: Leaf2 });
+    flush();
     expect(host.textContent).toBe("leaf2");
     expect(host.firstElementChild).toBe(top);
 
@@ -144,6 +151,7 @@ describe("createHotElement", () => {
     expect(host.textContent).toBe("");
 
     updateCells({ default: Old }, { default: New });
+    flush();
     expect(host.textContent).toBe("new");
 
     unmount();
@@ -162,6 +170,7 @@ describe("createHotElement", () => {
     expect(seen).toEqual(["old"]);
 
     updateCells({ default: Old }, { default: New });
+    flush();
     expect(seen).toEqual(["old", "new"]);
 
     unmount();
@@ -180,6 +189,7 @@ describe("createHotElement", () => {
 
     const { host, unmount } = mount(() => createHotElement(Old));
     updateCells({ default: Old }, { default: New });
+    flush();
 
     expect(host.textContent).toBe("new");
     expect(cleanup).toHaveBeenCalledTimes(1);
@@ -213,6 +223,7 @@ describe("createHotElement", () => {
     expect(host.textContent).toBe("ab");
 
     updateCells({ default: Old }, { default: New });
+    flush();
     expect(host.textContent).toBe("c");
 
     unmount();
@@ -226,11 +237,13 @@ describe("createHotElement", () => {
     const { host, unmount } = mount(() => createHotElement(V1));
 
     updateCells({ default: V1 }, { default: V2 });
+    flush();
     expect(host.textContent).toBe("2");
 
     // The second update arrives holding V2 as its previous export — it finds
     // the same cell only because the first update re-keyed the map.
     updateCells({ default: V2 }, { default: V3 });
+    flush();
     expect(host.textContent).toBe("3");
 
     unmount();
@@ -246,6 +259,7 @@ describe("createHotElement", () => {
     expect(host.textContent).toBe("old chat");
 
     updateCells({ default: Greet }, { default: Greet2 });
+    flush();
     expect(host.textContent).toBe("new chat");
 
     unmount();

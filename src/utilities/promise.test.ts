@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effect } from "@/signals/index.ts";
+import { renderEffect, effectScope } from "@/signals/index.ts";
 import { promise, ReactivePromise } from "./promise.ts";
 
 describe("ReactivePromise", () => {
@@ -41,7 +41,7 @@ describe("ReactivePromise", () => {
   it("state and value update atomically — no inconsistent intermediate state", async () => {
     const rp = new ReactivePromise<number>((resolve) => resolve(7));
     const snapshots: Array<{ state: string; value: number | undefined }> = [];
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       snapshots.push({ state: rp.state, value: rp.value });
     });
     await rp;
@@ -57,7 +57,7 @@ describe("ReactivePromise", () => {
     const err = new Error("oops");
     const rp = new ReactivePromise((_, reject) => reject(err));
     const snapshots: Array<{ state: string; reason: unknown }> = [];
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       snapshots.push({ state: rp.state, reason: rp.reason });
     });
     await rp.catch(() => {});
@@ -152,7 +152,7 @@ describe("promise()", () => {
   it("is reactive — effect reruns on fulfillment", async () => {
     const cp = promise<number>((resolve) => resolve(1));
     const values: Array<number | undefined> = [];
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       values.push(cp.value);
     });
     await cp;
@@ -164,11 +164,29 @@ describe("promise()", () => {
     const err = new Error("x");
     const cp = promise<number>((_, reject) => reject(err));
     const results: unknown[] = [];
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       results.push(cp());
     });
     await cp.catch(() => {});
     stop();
     expect(results).toEqual([undefined, err]);
+  });
+});
+
+describe("promise() created in a scope", () => {
+  it("still gives its value after the scope is disposed", async () => {
+    let resolve!: (value: string) => void;
+    let p!: ReturnType<typeof promise<string>>;
+    const stop = effectScope(() => {
+      p = promise(new Promise<string>((r) => (resolve = r)));
+      // Read once, so the derived value is cached before the scope goes.
+      expect(p()).toBeUndefined();
+    });
+    stop();
+    resolve("data");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(p.state).toBe("fulfilled");
+    expect(p.result).toBe("data");
+    expect(p()).toBe("data");
   });
 });

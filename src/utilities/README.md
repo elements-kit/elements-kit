@@ -1,6 +1,6 @@
 # Utilities
 
-Reactive helpers over core primitives (`signal`, `computed`, `effect`, `effectScope`, `onCleanup`, `trigger`, `batch`, `untracked`).
+Reactive helpers over core primitives (`signal`, `computed`, `effect`, `renderEffect`, `effectScope`, `onCleanup`, `trigger`, `batch`, `untracked`).
 
 Overview → [README](../../README.md). Contracts (cleanup, deps) → [ARCHITECTURE](../../ARCHITECTURE.md). Quality bars + versioning → [CONTRIBUTING](../../CONTRIBUTING.md).
 
@@ -264,7 +264,7 @@ Wrap children — read the wrapped subtree through `self.firstElementChild`:
 Wrap children to consume context — call `getContext(self, …)` inside `onConnect`. The walk goes from the wrapper up through its ancestors, so any outer provider resolves; expose the result as a signal that wrapped children read:
 
 ```tsx
-import { signal } from "elements-kit/signals";
+import { computed, signal } from "elements-kit/signals";
 import { getContext } from "elements-kit/utilities/context";
 import "elements-kit/utilities/dom-lifecycle";
 
@@ -274,8 +274,8 @@ function ThemedSection() {
   const theme = signal<string | undefined>(undefined);
   return (
     <dom-lifecycle onConnect={(el) => theme(getContext<string>(el, THEME))}>
-      <h1 data-theme={() => theme() ?? "default"}>Title</h1>
-      <p data-theme={() => theme() ?? "default"}>Body</p>
+      <h1 data-theme={computed(() => theme() ?? "default")}>Title</h1>
+      <p data-theme={computed(() => theme() ?? "default")}>Body</p>
     </dom-lifecycle>
   );
 }
@@ -302,7 +302,7 @@ Defined in [../integrations/react.ts](../integrations/react.ts), not under `util
 
 ## Cleanup
 
-Full rules → [ARCHITECTURE §6](../../ARCHITECTURE.md). Short version: `onCleanup` in current scope auto-disposes. Composite returns expose `[Symbol.dispose]` / `using`. Raw `Signal` / `Computed` never carry `Symbol.dispose`.
+Full rules → [ARCHITECTURE §6](../../ARCHITECTURE.md). Short version: `onCleanup` in current scope auto-disposes. An element belongs to the scope that created it, not to where it sits in the DOM. Composite returns expose `[Symbol.dispose]` / `using`. Raw `Signal` / `Computed` never carry `Symbol.dispose`.
 
 ## Environment
 

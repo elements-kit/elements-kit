@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { effectScope, signal } from "@/signals/index.ts";
+import { effectScope, flush, signal } from "@/signals/index.ts";
 import { createDebounced } from "./debounced.ts";
 
 beforeEach(() => {
@@ -28,6 +28,8 @@ describe("createDebounced", () => {
     });
 
     s(1);
+
+    flush();
     vi.advanceTimersByTime(50);
     expect(d()).toBe(0);
   });
@@ -40,6 +42,8 @@ describe("createDebounced", () => {
     });
 
     s(1);
+
+    flush();
     vi.advanceTimersByTime(100);
     expect(d()).toBe(1);
   });
@@ -52,8 +56,11 @@ describe("createDebounced", () => {
     });
 
     s(1);
+
+    flush();
     vi.advanceTimersByTime(50);
     s(2);
+    flush();
     vi.advanceTimersByTime(50);
     expect(d()).toBe(0); // timer reset, not yet settled
 
@@ -70,6 +77,7 @@ describe("createDebounced", () => {
 
     stop();
     s(99);
+    flush();
     vi.advanceTimersByTime(200);
     expect(d()).toBe(0);
   });

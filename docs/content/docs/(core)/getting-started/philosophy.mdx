@@ -20,7 +20,7 @@ Four threads run through every API choice:
     Thin or absent abstraction — no virtual DOM, no proxies, no build steps. JSX is `createElement`, custom elements *are* `HTMLElement`.
   </Card>
   <Card title="Predictable and explicit">
-    `signal` / `compose` are reactive; nothing else is. No heuristic dependency tracking, no hidden subscriptions.
+    `signal` / `computed` are reactive; nothing else is. No heuristic dependency tracking, no hidden subscriptions.
   </Card>
   <Card title="Designed for the AI age" icon={<Rocket />}>
     Primitives compose into higher-level blocks. Swap one block at a time instead of maintaining long lines of code.
@@ -85,11 +85,11 @@ Heavy abstraction over native APIs is where beginners get burned — they learn 
 | `async` | `Promise` | Thenable — `await asyncInstance` works |
 | Custom element | `HTMLElement` | Extends — registered via `customElements.define` |
 | `@reactive` field | Plain class field | Decorator — no proxy, no property rewrite |
-| `on(el, "click", …)` | `addEventListener` | Thin wrapper returning `Disposable` |
+| `on(el, "click", …)` | `addEventListener` | Thin wrapper returning a cleanup function |
 
 ### Predictable and explicit
 
-No magic. `signal` / `compose` are reactive; nothing else is. No heuristic dependency tracking, no hidden subscriptions. Derivations live in `computed(...)`, cleanup in `onCleanup`. Stores are plain classes with `@reactive` field decorators.
+No magic. `signal` / `computed` are reactive; nothing else is. No heuristic dependency tracking, no hidden subscriptions. Derivations live in `computed(...)`, cleanup in `onCleanup`. Stores are plain classes with `@reactive` field decorators.
 
 ```tsx magic-move
 // ElementsKit — explicit. signal() is reactive, let isn't.
@@ -218,7 +218,7 @@ Start with the simplest option that fits — you can always combine patterns.
 <Callout type="warn" title="Reach for something else if you need">
 ElementsKit is deliberately narrow.
 
-- **Server-side rendering or streaming HTML.** No SSR, no hydration, no React Server Components. Rendering happens in the browser.
+- **React Server Components.** There is server rendering and hydration, but no server components.
 - **A complete app framework.** No router, no data layer, no file-system conventions — bring or compose your own.
 - **A pre-built component library.** This ships primitives, not components. A design system on top has to come from you or a third party.
 </Callout>

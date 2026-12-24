@@ -3,7 +3,8 @@ import {
   signal,
   computed,
   computedProps,
-  effect,
+  renderEffect,
+  flush,
   isReactive,
   resolve,
 } from "./index";
@@ -32,9 +33,11 @@ it("subscribes effects when the getter is called", () => {
   const count = signal(0);
   const props = computedProps({ count });
   const seen: number[] = [];
-  const dispose = effect(() => seen.push(props.count()));
+  const dispose = renderEffect(() => seen.push(props.count()));
   count(1);
+  flush();
   count(2);
+  flush();
   expect(seen).toEqual([0, 1, 2]);
   dispose();
 });

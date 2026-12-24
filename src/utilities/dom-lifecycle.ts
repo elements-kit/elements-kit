@@ -1,4 +1,4 @@
-import { effectScope, untracked } from "@/signals/index.ts";
+import { effectScope, runWithOwner } from "@/signals/index.ts";
 import { HTMLElementBase, isBrowser } from "./environment.ts";
 
 type LifecycleCallback = (self: DomLifecycleElement) => void;
@@ -102,7 +102,7 @@ export class DomLifecycleElement extends HTMLElementBase {
     if (!this.hasAttribute("role")) this.setAttribute("role", "none");
     this.#disposeScope?.();
     // Not owned by whatever effect inserted the element.
-    this.#disposeScope = untracked(() =>
+    this.#disposeScope = runWithOwner(undefined, () =>
       effectScope(() => this.#onConnect?.(this)),
     );
   }

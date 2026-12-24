@@ -1,5 +1,7 @@
-import { effect, isReactive } from "../signals";
+import { renderEffect, isReactive } from "../signals";
 import { on } from "../utilities/event-listener.ts";
+import { setSelectValue } from "./select";
+import { inSetter } from "./setter";
 import {
   ChildProperties,
   Properties,
@@ -118,7 +120,7 @@ export function applyProps(
     if (ns === "on") {
       const evName = key.slice(colonIdx + 1);
       if (isReactive(value)) {
-        effect(() => {
+        renderEffect(() => {
           on(node as EventTarget, evName, value() as EventListener);
         });
       } else {
@@ -128,7 +130,11 @@ export function applyProps(
     }
 
     if (isReactive(value)) {
-      effect(() => setProp(node, key, value()));
+      // What the setter starts ends at the next change; elements it builds don't.
+      renderEffect(() => {
+        const next = value();
+        inSetter(() => setProp(node, key, next));
+      });
       continue;
     }
 
@@ -137,6 +143,14 @@ export function applyProps(
 }
 
 function setProp(node: PropsTarget, key: string, value: unknown): void {
+  if (
+    (key === "value" || key === "prop:value") &&
+    node instanceof HTMLSelectElement
+  ) {
+    setSelectValue(node, value);
+    return;
+  }
+
   // ─ Namespaced keys ────────────────────────────────────────────────────────
   const colonIdx = key.indexOf(":");
   if (colonIdx > -1) {
