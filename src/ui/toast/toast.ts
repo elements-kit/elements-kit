@@ -11,7 +11,7 @@
  * else. Needs the overlay's index.css + overlay.css.
  */
 
-import { computed, effect, runWithOwner, signal, untracked } from "@/signals/index.ts";
+import { computed, renderEffect, runWithOwner, signal, untracked } from "@/signals/index.ts";
 import type { Computed, Signal } from "@/signals/index.ts";
 import { scope } from "@/signals/scope";
 import { on } from "@/utilities/event-listener.ts";
@@ -111,7 +111,7 @@ export class Toast implements Disposable {
   /** Runs out `duration` while nothing holds it; a hold or a change starts it over. */
   #timer(): void {
     const timeout = createTimeout(() => this.dismiss(), () => untracked(this.duration), false);
-    effect(() => {
+    renderEffect(() => {
       const ms = this.duration();
       if (!Number.isFinite(ms) || this.#toaster.held() || hidden()) {
         timeout.stop();
@@ -247,14 +247,14 @@ export class Toaster implements Disposable {
       on(document.documentElement, "pointerleave", (e) => {
         if (e.pointerType !== "touch") this.#hovered(false);
       });
-      effect(() => {
+      renderEffect(() => {
         const list = this.toasts();
         const spread = this.held() || this.expanded();
         list.forEach((t, i) => this.#layout(t, i, list, spread));
       });
       // A toast out of the list, however it left: stop tracking its focus.
       let before: readonly Toast[] = [];
-      effect(() => {
+      renderEffect(() => {
         const list = this.toasts();
         for (const t of before) {
           if (list.includes(t)) continue;

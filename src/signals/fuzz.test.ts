@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { batch, computed, effect, flush, postEffect, signal, untracked } from "./index";
+import { batch, computed, renderEffect, flush, effect, signal, untracked } from "./index";
 
 // Random graphs with fixed seeds, checked against a from-scratch oracle:
 // - coherence: no reader sees a torn view;
 // - final values: settled computeds equal a from-scratch recompute;
-// - order: no post effect runs while an effect is owed a run;
+// - order: no effect runs while a render effect is owed a run;
 // - progress: nothing is owed after a step, and no effect runs extra.
 
 // mulberry32: small deterministic PRNG.
@@ -108,7 +108,7 @@ function runCase(seed: number, mode: Mode) {
   const eLastReads: Array<Array<[number, number]>> = new Array(E);
   const errors: string[] = [];
   const stops: Array<(() => void) | undefined> = [];
-  // From the seed, not `r`, so the graphs stay the same. The watch-all is a post effect.
+  // From the seed, not `r`, so the graphs stay the same. The watch-all is an effect.
   const renders = (k: number) => k < E && (seed + k) % 2 === 0;
   const checkOrder = (k: number) => {
     if (renders(k)) return;
@@ -118,7 +118,7 @@ function runCase(seed: number, mode: Mode) {
     });
   };
   const makeEffect = (k: number, spec: Spec) =>
-    (renders(k) ? effect : postEffect)(() => {
+    (renders(k) ? renderEffect : effect)(() => {
       checkOrder(k);
       eRuns[k]++;
       const reads: Array<[number, number]> = [];
@@ -138,7 +138,7 @@ function runCase(seed: number, mode: Mode) {
   if (mode === "watched") {
     eRuns.push(0);
     stops.push(
-      postEffect(() => {
+      effect(() => {
         checkOrder(allIdx);
         eRuns[allIdx]++;
         const reads: Array<[number, number]> = [];
@@ -192,7 +192,7 @@ function runCase(seed: number, mode: Mode) {
     }
   };
 
-  flush(); // first runs of the post effects
+  flush(); // first runs of the effects
   for (let step = 0; step < STEPS; step++) {
     const roll = r();
     if (roll < 0.08) {
@@ -383,7 +383,7 @@ function runWriteCase(
   // From the seed, not `r`, so the graphs stay the same.
   const isPost = (k: number) => (seed + k) % 2 === 1;
   const makeEffect = (k: number, es: EffSpec) =>
-    (isPost(k) ? postEffect : effect)(() => {
+    (isPost(k) ? effect : renderEffect)(() => {
       // No spurious runs: something upstream changed, or its last run wrote
       // (it re-runs once after its own writes, even if it re-read them).
       const prev = last[k];
@@ -429,7 +429,7 @@ function runWriteCase(
             });
           } else {
             // Child effect with no deps: runs once, inside this run.
-            effect(() => {
+            renderEffect(() => {
               childDepth++;
               try {
                 if (untracked(signals[t]) < target) write(t, target);
@@ -464,7 +464,7 @@ function runWriteCase(
   for (let k = 0; k < E; k++) stops.push(makeEffect(k, effSpecs[k]));
   if (mode === "watched") {
     stops.push(
-      effect(() => {
+      renderEffect(() => {
         for (let i = S; i < S + C; i++) {
           const x = getters[i]();
           if (x !== oracle(i))

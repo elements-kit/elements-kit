@@ -4,7 +4,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToString } from "../server";
 import { hydrate } from "./index";
-import { effect, errorBoundary, flush, signal } from "../signals";
+import { renderEffect, errorBoundary, flush, signal } from "../signals";
 import { For } from "../for";
 import { Fragment } from "../jsx-runtime/fragment";
 
@@ -99,7 +99,7 @@ describe("hydrate edges — For", () => {
           <ul>
             <For each={[1]} by={(n) => n}>
               {(n) => {
-                effect(() => {
+                renderEffect(() => {
                   if (bad()) throw new Error("row");
                 });
                 return <li>{n}</li>;

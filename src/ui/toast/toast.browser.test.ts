@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { effect, flush, signal } from "@/signals/index.ts";
+import { renderEffect, flush, signal } from "@/signals/index.ts";
 import { Align } from "../overlay/area.ts";
 import { ElementBox, MarginBox, VIEWPORT_BOX } from "../overlay/box.ts";
 import { Toaster, type ToasterOptions } from "./toast.ts";
@@ -227,7 +227,7 @@ describe("Toast", () => {
     const t = setup();
     const loading = signal(true);
     const toast = t.show((self) => {
-      effect(() => self.duration(loading() ? Infinity : 60));
+      renderEffect(() => self.duration(loading() ? Infinity : 60));
       return alert("Uploading…");
     });
     await wait(120);
@@ -243,7 +243,7 @@ describe("Toast", () => {
     const ticks = signal(0);
     let runs = 0;
     const toast = t.show(() => {
-      effect(() => {
+      renderEffect(() => {
         ticks();
         runs++;
       });
@@ -266,7 +266,7 @@ describe("Toast", () => {
     const toast = t.show((self) => {
       self.duration(60);
       const el = alert("");
-      effect(() => (el.textContent = label()));
+      renderEffect(() => (el.textContent = label()));
       return el;
     });
     await frame();
@@ -292,7 +292,7 @@ describe("Toast", () => {
     const online = signal(false);
     const toast = t.show(alert("Offline"));
     toast.duration(Infinity);
-    effect(() => {
+    renderEffect(() => {
       if (online()) toast.dismiss();
     });
 

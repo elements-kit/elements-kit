@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { effect, flush, onCleanup, postEffect, signal } from "./index.ts";
+import { renderEffect, flush, onCleanup, effect, signal } from "./index.ts";
 
-describe.each([["effect", effect], ["postEffect", postEffect]] as const)("%s: a returned function", (_, make) => {
+describe.each([["renderEffect", renderEffect], ["effect", effect]] as const)("%s: a returned function", (_, make) => {
   it("runs before the next run and on stop", () => {
     const s = signal(1);
     const log: string[] = [];

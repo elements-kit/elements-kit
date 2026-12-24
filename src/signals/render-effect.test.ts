@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   batch,
-  postEffect,
+  effect,
   effectScope,
   errorBoundary,
   flush,
   isEffect,
   onCleanup,
   onFlush,
-  effect,
+  renderEffect,
   signal,
 } from "./index";
 import { setInertEffects } from "./mode";
@@ -19,11 +19,11 @@ afterEach(() => {
 
 const tick = () => new Promise<void>((done) => setTimeout(done));
 
-describe("effect and postEffect", () => {
+describe("render effect and effect", () => {
   it("runs at creation, then on the flush; the stop function stops it", () => {
     const s = signal(0);
     const seen: number[] = [];
-    const stop = effect(() => void seen.push(s()));
+    const stop = renderEffect(() => void seen.push(s()));
     expect(isEffect(stop)).toBe(true);
     expect(seen).toEqual([0]);
     s(1);
@@ -37,13 +37,13 @@ describe("effect and postEffect", () => {
     expect(seen).toEqual([0, 2]);
   });
 
-  it("runs before every postEffect, whatever the creation order", () => {
+  it("runs before every effect, whatever the creation order", () => {
     const s = signal(0);
     const log: string[] = [];
-    postEffect(() => void log.push(`e1:${s()}`));
-    effect(() => void log.push(`r1:${s()}`));
-    postEffect(() => void log.push(`e2:${s()}`));
-    effect(() => void log.push(`r2:${s()}`));
+    effect(() => void log.push(`e1:${s()}`));
+    renderEffect(() => void log.push(`r1:${s()}`));
+    effect(() => void log.push(`e2:${s()}`));
+    renderEffect(() => void log.push(`r2:${s()}`));
     flush();
     log.length = 0;
     s(1);
@@ -51,13 +51,13 @@ describe("effect and postEffect", () => {
     expect(log).toEqual(["r1:1", "r2:1", "e1:1", "e2:1"]);
   });
 
-  it("effects queued by an effect also run before post effects", () => {
+  it("render effects queued by a render effect also run before effects", () => {
     const a = signal(0);
     const b = signal(0);
     const log: string[] = [];
-    effect(() => void log.push(`rb:${b()}`));
-    postEffect(() => void log.push(`e:${a()}`));
-    effect(() => {
+    renderEffect(() => void log.push(`rb:${b()}`));
+    effect(() => void log.push(`e:${a()}`));
+    renderEffect(() => {
       log.push(`ra:${a()}`);
       b(a());
     });
@@ -68,17 +68,17 @@ describe("effect and postEffect", () => {
     expect(log).toEqual(["ra:1", "rb:1", "e:1"]);
   });
 
-  it("what a post effect queues waits for the post effects already waiting, then effects go first", () => {
+  it("what an effect queues waits for the effects already waiting, then render effects go first", () => {
     const a = signal(0);
     const b = signal(0);
     const log: string[] = [];
-    postEffect(() => {
+    effect(() => {
       log.push(`e1:${a()}`);
       b(a());
     });
-    postEffect(() => void log.push(`e2:${a()}`));
-    postEffect(() => void log.push(`eb:${b()}`));
-    effect(() => void log.push(`rb:${b()}`));
+    effect(() => void log.push(`e2:${a()}`));
+    effect(() => void log.push(`eb:${b()}`));
+    renderEffect(() => void log.push(`rb:${b()}`));
     flush();
     log.length = 0;
     a(1);
@@ -86,10 +86,10 @@ describe("effect and postEffect", () => {
     expect(log).toEqual(["e1:1", "e2:1", "rb:1", "eb:1"]);
   });
 
-  it("runs on a microtask after a batch, with no post effect waiting", async () => {
+  it("runs on a microtask after a batch, with no effect waiting", async () => {
     const s = signal(0);
     const seen: number[] = [];
-    effect(() => void seen.push(s()));
+    renderEffect(() => void seen.push(s()));
     batch(() => s(1));
     await tick();
     expect(seen).toEqual([0, 1]);
@@ -98,7 +98,7 @@ describe("effect and postEffect", () => {
   it("cleans up before it runs again, and settles its own writes", () => {
     const s = signal(0);
     const log: string[] = [];
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       const v = s();
       log.push(`run ${v}`);
       onCleanup(() => log.push(`clean ${v}`));
@@ -110,14 +110,14 @@ describe("effect and postEffect", () => {
     expect(log).toEqual(["run 0", "clean 0", "run 1", "clean 1", "run 2", "clean 2"]);
   });
 
-  it("one inside a post effect that re-runs is replaced, not run twice", () => {
+  it("one inside an effect that re-runs is replaced, not run twice", () => {
     const s = signal(0);
     const log: string[] = [];
-    postEffect(() => {
+    effect(() => {
       log.push(`parent:${s()}`);
-      effect(() => void log.push(`child:${s()}`));
+      renderEffect(() => void log.push(`child:${s()}`));
     });
-    effect(() => void log.push(`dom:${s()}`));
+    renderEffect(() => void log.push(`dom:${s()}`));
     flush();
     log.length = 0;
     s(1);
@@ -125,13 +125,13 @@ describe("effect and postEffect", () => {
     expect(log).toEqual(["dom:1", "parent:1", "child:1"]);
   });
 
-  it("one inside a post effect that has no reason to run still runs, once", () => {
+  it("one inside an effect that has no reason to run still runs, once", () => {
     const s = signal(0);
     const log: string[] = [];
-    postEffect(() => {
-      effect(() => void log.push(`child:${s()}`));
+    effect(() => {
+      renderEffect(() => void log.push(`child:${s()}`));
     });
-    postEffect(() => void log.push(`e:${s()}`));
+    effect(() => void log.push(`e:${s()}`));
     flush();
     log.length = 0;
     s(1);
@@ -139,19 +139,19 @@ describe("effect and postEffect", () => {
     expect(log).toEqual(["child:1", "e:1"]);
   });
 
-  it("an error goes to the boundary and the post effects still run", () => {
+  it("an error goes to the boundary and the effects still run", () => {
     const s = signal(0);
     const seen: number[] = [];
     const view = errorBoundary(
       () => {
-        effect(() => {
+        renderEffect(() => {
           if (s() === 1) throw new Error("bad");
         });
         return "ok";
       },
       (error) => (error() as Error).message,
     );
-    postEffect(() => void seen.push(s()));
+    effect(() => void seen.push(s()));
     flush();
     s(1);
     flush();
@@ -165,11 +165,11 @@ describe("effect and postEffect", () => {
   it("an uncaught error drops what waits in both queues; each runs on its next change", () => {
     const s = signal(0);
     const log: string[] = [];
-    effect(() => {
+    renderEffect(() => {
       if (s() === 1) throw new Error("bad");
     });
-    effect(() => void log.push(`r:${s()}`));
-    postEffect(() => void log.push(`e:${s()}`));
+    renderEffect(() => void log.push(`r:${s()}`));
+    effect(() => void log.push(`e:${s()}`));
     flush();
     log.length = 0;
     s(1);
@@ -185,7 +185,7 @@ describe("effect and postEffect", () => {
     const body = vi.fn();
     const prev = setInertEffects(true);
     try {
-      effect(body)();
+      renderEffect(body)();
     } finally {
       setInertEffects(prev);
     }
@@ -193,11 +193,11 @@ describe("effect and postEffect", () => {
   });
 });
 
-describe("postEffect, first run", () => {
+describe("effect, first run", () => {
   it("waits for the flush, after what was created with it", async () => {
     const log: string[] = [];
-    postEffect(() => void log.push("post"));
-    effect(() => void log.push("effect"));
+    effect(() => void log.push("post"));
+    renderEffect(() => void log.push("effect"));
     log.push("created");
     expect(log).toEqual(["effect", "created"]);
     await tick();
@@ -208,8 +208,8 @@ describe("postEffect, first run", () => {
     const text = signal("hi");
     let seen: unknown;
     const el = document.createElement("p");
-    postEffect(() => void (seen = [el.textContent, el.isConnected]));
-    effect(() => void (el.textContent = text()));
+    effect(() => void (seen = [el.textContent, el.isConnected]));
+    renderEffect(() => void (el.textContent = text()));
     document.body.append(el);
     flush();
     el.remove();
@@ -219,7 +219,7 @@ describe("postEffect, first run", () => {
   it("runs once, with the latest value", () => {
     const s = signal(0);
     const seen: number[] = [];
-    postEffect(() => void seen.push(s()));
+    effect(() => void seen.push(s()));
     s(1);
     s(2);
     flush();
@@ -231,17 +231,17 @@ describe("postEffect, first run", () => {
 
   it("never comes when stopped, or when its scope is, before the flush", () => {
     const body = vi.fn();
-    postEffect(body)();
-    effectScope(() => void postEffect(body))();
+    effect(body)();
+    effectScope(() => void effect(body))();
     flush();
     expect(body).not.toHaveBeenCalled();
   });
 
-  it("created in a post effect, runs later in the same flush", () => {
+  it("created in an effect, runs later in the same flush", () => {
     const log: string[] = [];
-    postEffect(() => {
+    effect(() => {
       log.push("outer");
-      postEffect(() => void log.push("inner"));
+      effect(() => void log.push("inner"));
       log.push("outer end");
     });
     flush();
@@ -251,7 +251,7 @@ describe("postEffect, first run", () => {
   it("created in a batch, waits for the batch", () => {
     const body = vi.fn();
     batch(() => {
-      postEffect(body);
+      effect(body);
       flush();
       expect(body).not.toHaveBeenCalled();
     });
@@ -259,8 +259,8 @@ describe("postEffect, first run", () => {
     expect(body).toHaveBeenCalledTimes(1);
   });
 
-  it("throws from the flush, not from postEffect()", () => {
-    postEffect(() => {
+  it("throws from the flush, not from effect()", () => {
+    effect(() => {
       throw new Error("bad");
     });
     expect(flush).toThrow("bad");
@@ -270,7 +270,7 @@ describe("postEffect, first run", () => {
     const s = signal(0);
     const view = errorBoundary(
       () => {
-        postEffect(() => {
+        effect(() => {
           if (s() === 0) throw new Error("bad");
         });
         return "ok";
@@ -288,12 +288,12 @@ describe("postEffect, first run", () => {
   it("still comes on its own, in order, after an error ended its flush", async () => {
     const s = signal(0);
     const log: string[] = [];
-    postEffect(() => {
+    effect(() => {
       throw new Error("bad");
     });
-    postEffect(() => void log.push(`a:${s()}`));
+    effect(() => void log.push(`a:${s()}`));
     expect(flush).toThrow("bad");
-    postEffect(() => void log.push(`b:${s()}`));
+    effect(() => void log.push(`b:${s()}`));
     expect(log).toEqual([]);
     await tick();
     expect(log).toEqual(["a:0", "b:0"]);
@@ -303,14 +303,14 @@ describe("postEffect, first run", () => {
   });
 });
 
-describe("postEffect, up-to-date DOM", () => {
-  it("onFlush sees the DOM after a post effect's write", async () => {
+describe("effect, up-to-date DOM", () => {
+  it("onFlush sees the DOM after an effect's write", async () => {
     const open = signal(false);
     const text = signal("");
     let box = "";
     const log: string[] = [];
-    effect(() => void (box = text()));
-    postEffect(() => {
+    renderEffect(() => void (box = text()));
+    effect(() => {
       if (!open()) return;
       text("Hello");
       onFlush(() => void log.push(`${text()} ${box}`));
@@ -325,7 +325,7 @@ describe("postEffect, up-to-date DOM", () => {
     const body = vi.fn();
     const prev = setInertEffects(true);
     try {
-      postEffect(body);
+      effect(body);
     } finally {
       setInertEffects(prev);
     }
@@ -333,24 +333,24 @@ describe("postEffect, up-to-date DOM", () => {
     expect(body).not.toHaveBeenCalled();
   });
 
-  it("runs on a microtask after a batch, with no effect waiting", async () => {
+  it("runs on a microtask after a batch, with no render effect waiting", async () => {
     const s = signal(0);
     const seen: number[] = [];
-    postEffect(() => void seen.push(s()));
+    effect(() => void seen.push(s()));
     await tick();
     batch(() => s(1));
     await tick();
     expect(seen).toEqual([0, 1]);
   });
 
-  it("one that writes what it read lets the effects go first", () => {
+  it("one that writes what it read lets the render effects go first", () => {
     const s = signal(0);
     const log: string[] = [];
-    postEffect(() => {
+    effect(() => {
       log.push(`p${s()}`);
       if (s() === 1) s(2);
     });
-    effect(() => void log.push(`e${s()}`));
+    renderEffect(() => void log.push(`e${s()}`));
     flush();
     log.length = 0;
     s(1);
@@ -358,14 +358,14 @@ describe("postEffect, up-to-date DOM", () => {
     expect(log).toEqual(["e1", "p1", "e2", "p2"]);
   });
 
-  it("a retried one still comes after the effects", () => {
+  it("a retried one still comes after the render effects", () => {
     let bad = true;
     let retry = () => {};
     const s = signal(0);
     const log: string[] = [];
     const view = errorBoundary(
       () => {
-        postEffect(() => {
+        effect(() => {
           if (bad) throw new Error("bad");
           log.push("post");
         });
@@ -377,7 +377,7 @@ describe("postEffect, up-to-date DOM", () => {
       },
     );
     expect(view()).toBe("ok");
-    effect(() => void log.push(`e${s()}`));
+    renderEffect(() => void log.push(`e${s()}`));
     flush();
     expect(view()).toBe("failed");
     log.length = 0;
@@ -388,14 +388,14 @@ describe("postEffect, up-to-date DOM", () => {
     expect(log).toEqual(["e1", "post"]);
   });
 
-  it("an effect retried in a failed flush goes before the post effects", () => {
+  it("a render effect retried in a failed flush goes before the effects", () => {
     let bad = true;
     let retry = () => {};
     const s = signal(0);
     const log: string[] = [];
     const view = errorBoundary(
       () => {
-        effect(() => {
+        renderEffect(() => {
           if (bad) throw new Error("bad");
           log.push("effect");
         });
@@ -407,10 +407,10 @@ describe("postEffect, up-to-date DOM", () => {
       },
     );
     expect(view()).toBe("failed");
-    effect(() => {
+    renderEffect(() => {
       if (s()) throw new Error("other");
     });
-    postEffect(() => void log.push("post"));
+    effect(() => void log.push("post"));
     bad = false;
     s(1);
     retry();
@@ -420,15 +420,15 @@ describe("postEffect, up-to-date DOM", () => {
   });
 });
 
-describe("an effect inside a postEffect", () => {
+describe("a render effect inside an effect", () => {
   it("runs after its owner re-ran, never with the old values", () => {
     const a = signal(0);
     const b = signal(0);
     const log: string[] = [];
-    const stop = postEffect(() => {
+    const stop = effect(() => {
       const seen = a();
       log.push(`post ${seen}`);
-      effect(() => {
+      renderEffect(() => {
         b();
         log.push(`inner ${seen}`);
       });
@@ -444,10 +444,10 @@ describe("an effect inside a postEffect", () => {
 });
 
 describe("onFlush", () => {
-  it("runs once, after the pending effects", async () => {
+  it("runs once, after the pending render effects", async () => {
     const s = signal(0);
     const log: string[] = [];
-    postEffect(() => void log.push(`e:${s()}`));
+    effect(() => void log.push(`e:${s()}`));
     flush();
     s(1);
     onFlush(() => void log.push("after"));
@@ -466,12 +466,12 @@ describe("onFlush", () => {
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
-  it("called in an effect, runs after the whole flush; flush() works inside", async () => {
+  it("called in a render effect, runs after the whole flush; flush() works inside", async () => {
     const a = signal(0);
     const b = signal(0);
     const log: string[] = [];
-    effect(() => void log.push(`dom:${b()}`));
-    postEffect(() => {
+    renderEffect(() => void log.push(`dom:${b()}`));
+    effect(() => {
       if (!a()) return;
       onFlush(() => {
         log.push("after");
@@ -480,7 +480,7 @@ describe("onFlush", () => {
         log.push("flushed");
       });
     });
-    postEffect(() => void log.push(`e:${a()}`));
+    effect(() => void log.push(`e:${a()}`));
     flush();
     log.length = 0;
     a(1);
@@ -489,20 +489,20 @@ describe("onFlush", () => {
     expect(log).toEqual(["e:1", "after", "dom:1", "flushed"]);
   });
 
-  it("each callback sees the effects of the one before it", async () => {
+  it("each callback sees the render effects of the one before it", async () => {
     const s = signal(0);
     const log: string[] = [];
-    postEffect(() => void log.push(`e:${s()}`));
+    effect(() => void log.push(`e:${s()}`));
     onFlush(() => s(1));
     onFlush(() => void log.push("second"));
     await tick();
     expect(log).toEqual(["e:0", "e:1", "second"]);
   });
 
-  it("in a batch, runs after the batch's effects", async () => {
+  it("in a batch, runs after the batch's render effects", async () => {
     const s = signal(0);
     const log: string[] = [];
-    postEffect(() => void log.push(`e:${s()}`));
+    effect(() => void log.push(`e:${s()}`));
     flush();
     await tick();
     batch(() => {
@@ -515,7 +515,7 @@ describe("onFlush", () => {
 
   it("still runs after an uncaught error", async () => {
     const s = signal(0);
-    effect(() => {
+    renderEffect(() => {
       if (s()) throw new Error("bad");
     });
     s(1);

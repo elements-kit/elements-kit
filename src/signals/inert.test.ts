@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
-import { computed, effect, flush, signal } from "./index";
+import { computed, renderEffect, flush, signal } from "./index";
 import { setInertEffects } from "./mode";
 
 describe("inert effects (server-render snapshot mode)", () => {
@@ -8,7 +8,7 @@ describe("inert effects (server-render snapshot mode)", () => {
     const body = vi.fn();
     const prev = setInertEffects(true);
     try {
-      const stop = effect(body);
+      const stop = renderEffect(body);
       expect(body).not.toHaveBeenCalled();
       expect(() => stop()).not.toThrow();
     } finally {
@@ -21,7 +21,7 @@ describe("inert effects (server-render snapshot mode)", () => {
     const body = vi.fn(() => s());
     const prev = setInertEffects(true);
     try {
-      effect(body);
+      renderEffect(body);
       s(1);
       flush();
       expect(body).not.toHaveBeenCalled();
@@ -52,7 +52,7 @@ describe("inert effects (server-render snapshot mode)", () => {
     setInertEffects(setInertEffects(true));
     const s = signal(0);
     const seen: number[] = [];
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       seen.push(s());
     });
     s(1);

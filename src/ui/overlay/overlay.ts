@@ -1,5 +1,5 @@
 import {
-  effect,
+  renderEffect,
   isReactive,
   type MaybeReactive,
   onCleanup,
@@ -150,10 +150,10 @@ export class OverlayBox extends TransformableBox implements IDirection {
         "calc(var(--y, 0px) + var(--dy, 0px) - var(--_oy, 0%))",
     );
 
-    // Project the reactive base into its CSS channels — needs `effect`, or
+    // Project the reactive base into its CSS channels — needs `renderEffect`, or
     // the scope body runs once and never re-projects on a baseX change.
     const [, stop] = scope(() => {
-      effect(() => this.#write());
+      renderEffect(() => this.#write());
 
       // Set before the first style of an opening box, so it's placed there
       // rather than gliding in from where it was. `beforetoggle` for popovers;
@@ -163,7 +163,7 @@ export class OverlayBox extends TransformableBox implements IDirection {
         this.#open(open);
         // Written now: the effect above may only run once it's shown. Stopped
         // at once, so nothing it read stays measured.
-        effect(() => this.#write())();
+        renderEffect(() => this.#write())();
       };
       on(element, "beforetoggle", (event) =>
         toggle((event as ToggleEvent).newState === "open"),

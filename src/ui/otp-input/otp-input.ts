@@ -3,7 +3,7 @@ import {
   type Attributes,
   observedAttributes,
 } from "@/attributes.ts";
-import { computed, effect, runWithOwner, signal, untracked } from "@/signals/index.ts";
+import { computed, renderEffect, runWithOwner, signal, untracked } from "@/signals/index.ts";
 import { render } from "@/render.ts";
 import { on } from "@/utilities/event-listener.ts";
 import { HTMLElementBase, isBrowser } from "@/utilities/environment.ts";
@@ -221,7 +221,7 @@ export class XOtpInput extends HTMLElementBase {
     this.#input = input;
 
     // Keep the input configured from reactive state.
-    effect(() => {
+    renderEffect(() => {
       input.inputMode = this.#inputMode();
       input.maxLength = this.maxLength;
       input.disabled = this.disabled;
@@ -231,12 +231,12 @@ export class XOtpInput extends HTMLElementBase {
 
     this.#syncForm();
     // Push value → input (covers programmatic and controlled updates).
-    effect(() => {
+    renderEffect(() => {
       const v = this.value;
       if (input.value !== v) input.value = v;
     });
 
-    effect(() => this.#paint());
+    renderEffect(() => this.#paint());
 
     on(input, "input", () => this.#commit());
     on(input, "keydown", (e) => this.#onKeydown(e as KeyboardEvent));

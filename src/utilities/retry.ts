@@ -1,4 +1,4 @@
-import { effect, signal, untracked } from "@/signals";
+import { renderEffect, signal, untracked } from "@/signals";
 
 type RetryDelay = number | ((attempt: number) => number);
 
@@ -33,7 +33,7 @@ export function retry<T>(
     new Promise<T>((resolve, reject) => {
       const attempt = signal(0);
       // One effect runs every attempt, so none starts once its owner has stopped.
-      const stop = effect(() => {
+      const stop = renderEffect(() => {
         const i = attempt();
         const next = () => attempt(i + 1);
         new Promise<T>((done) => done(untracked(fn)))

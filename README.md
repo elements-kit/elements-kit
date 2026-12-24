@@ -55,7 +55,7 @@ Core is the only requirement. Every other module needs only Core, so take any co
 
 Fine-grained reactive state. Only the computeds and effects that read a changed signal re-run.
 
-- `signal`, `computed`, `effect`, `postEffect`, `batch`, `flush`, `onFlush`, `untracked`, `onCleanup`
+- `signal`, `computed`, `effect`, `renderEffect`, `batch`, `flush`, `onFlush`, `untracked`, `onCleanup`
 - Effects re-run on a microtask, once per change set; `errorBoundary` keeps a failure local
 - `effectScope` groups effects and disposes them together; `getOwner` and `runWithOwner` create things under another scope
 - `@reactive()` turns class fields into signals: a store is just a class

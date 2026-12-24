@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   batch,
   computed,
-  effect,
+  renderEffect,
   effectScope,
   errorBoundary,
   flush,
   getOwner,
   onCleanup,
-  postEffect,
+  effect,
   runWithOwner,
   signal,
   untracked,
@@ -30,7 +30,7 @@ describe("errors on recompute", () => {
 
   /** An effect whose apply step runs untracked. */
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {
-    return effect(() => {
+    return renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });
@@ -85,7 +85,7 @@ describe("errors on recompute", () => {
 describe("effect error phases", () => {
   /** An effect whose apply step runs untracked. */
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {
-    return effect(() => {
+    return renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });
@@ -194,7 +194,7 @@ describe("uncaught effect errors", () => {
   // An uncaught effect error surfaces from flush; scheduling continues.
 
   const applyEffect = <T>(compute: () => T, apply: (v: T) => void) =>
-    effect(() => {
+    renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });
@@ -221,7 +221,7 @@ describe("uncaught effect errors", () => {
     const c = signal(0);
     const seenC: number[] = [];
     const stop = effectScope(() => {
-      effect(() => {
+      renderEffect(() => {
         if (a() === 1) throw new Error("tracked boom");
       });
       applyEffect(c, (v) => void seenC.push(v));
@@ -238,7 +238,7 @@ describe("uncaught effect errors", () => {
   it("a throw on the first run reaches the creator", () => {
     expect(() =>
       effectScope(() => {
-        effect(() => {
+        renderEffect(() => {
           throw new Error("first-run boom");
         });
       }),
@@ -269,7 +269,7 @@ describe("falsy thrown values", () => {
             return "errored";
           }
         });
-        effect(() => void (result = b()));
+        renderEffect(() => void (result = b()));
       });
       expect(result).toBe("errored");
       stop();
@@ -317,7 +317,7 @@ describe("falsy thrown values", () => {
       const armed = signal(false);
       let received: unknown = "NOT_CALLED";
       const stop = effectScope(() => {
-        effect(() => {
+        renderEffect(() => {
           if (armed()) throw thrown;
         });
       });
@@ -354,11 +354,11 @@ describe("error handling", () => {
   it("effect() that writes then throws during creation throws to its creator; other effects see the write", () => {
     const s = signal(0);
     const seen: number[] = [];
-    effect(() => {
+    renderEffect(() => {
       seen.push(s());
     });
     expect(() =>
-      effect(() => {
+      renderEffect(() => {
         s(1);
         throw new Error("boom");
       }),
@@ -387,16 +387,16 @@ describe("after an uncaught error", () => {
   it("the first error is thrown, the waiting effects skip that flush, and run on their next change", () => {
     const n = signal(0);
     const log: string[] = [];
-    effect(() => {
+    renderEffect(() => {
       if (n() === 1) throw new Error("A");
       log.push(`a${n()}`);
     });
-    effect(() => {
+    renderEffect(() => {
       if (n() === 1) throw new Error("B");
     });
     const tens = computed(() => n() * 10);
-    effect(() => void log.push(`c${tens()}`));
-    postEffect(() => void log.push(`p${n()}`));
+    renderEffect(() => void log.push(`c${tens()}`));
+    effect(() => void log.push(`p${n()}`));
     flush();
     log.length = 0;
 
@@ -413,13 +413,13 @@ describe("after an uncaught error", () => {
   it("effects in separate scopes run on their next change", () => {
     const n = signal(0);
     const log: string[] = [];
-    effectScope(() => void postEffect(() => {
+    effectScope(() => void effect(() => {
       if (n() === 1) throw new Error("A");
     }));
-    effectScope(() => void postEffect(() => {
+    effectScope(() => void effect(() => {
       if (n() === 1) throw new Error("B");
     }));
-    effectScope(() => void postEffect(() => void log.push(`c${n()}`)));
+    effectScope(() => void effect(() => void log.push(`c${n()}`)));
     flush();
     log.length = 0;
 
@@ -433,10 +433,10 @@ describe("after an uncaught error", () => {
   it("an effect that throws at creation leaves other effects alone", () => {
     const n = signal(0);
     const seen: number[] = [];
-    effect(() => void seen.push(n()));
+    renderEffect(() => void seen.push(n()));
     n(1);
     expect(() =>
-      effect(() => {
+      renderEffect(() => {
         throw new Error("x");
       })
     ).toThrow("x");
@@ -448,10 +448,10 @@ describe("after an uncaught error", () => {
     const n = signal(0);
     const log: string[] = [];
     expect(() =>
-      effect(() => {
+      renderEffect(() => {
         log.push(`run ${n()}`);
         onCleanup(() => log.push("cleanup"));
-        effect(() => void log.push(`inner ${n()}`));
+        renderEffect(() => void log.push(`inner ${n()}`));
         throw new Error("x");
       }),
     ).toThrow("x");
@@ -463,10 +463,10 @@ describe("after an uncaught error", () => {
   it("a flush() inside a computed subscribes it to nothing", () => {
     const n = signal(0);
     const double = computed(() => n() * 2);
-    effect(() => {
+    renderEffect(() => {
       if (n() === 1) throw new Error("bad");
     });
-    effect(() => void double());
+    renderEffect(() => void double());
     let runs = 0;
     const flusher = computed(() => {
       runs++;
@@ -493,13 +493,13 @@ describe("after an uncaught error", () => {
     try {
       const n = signal(0);
       const stop = effectScope(() => {
-        effect(() => {
+        renderEffect(() => {
           n();
           onCleanup(() => {
             throw new Error("cleanup");
           });
         });
-        effect(() => {
+        renderEffect(() => {
           if (n() === 1) throw new Error("effect");
         });
       });
@@ -521,7 +521,7 @@ describe("effects that never settle", () => {
   it("an effect writing what it reads is stopped; it works again after", () => {
     const n = signal(0);
     const on = signal(false);
-    effect(() => {
+    renderEffect(() => {
       if (on()) n(n() + 1);
     });
     on(true);
@@ -543,13 +543,13 @@ describe("effects that never settle", () => {
     const b = signal(0);
     const next = computed(() => a() + 1);
     const seen: number[] = [];
-    effect(() => {
+    renderEffect(() => {
       if (go()) b(next());
     });
-    effect(() => {
+    renderEffect(() => {
       if (go()) a(b());
     });
-    effect(() => void seen.push(a()));
+    renderEffect(() => void seen.push(a()));
     go(true);
     expect(flush).toThrow(message);
     go(false);
@@ -559,14 +559,14 @@ describe("effects that never settle", () => {
     expect(seen.at(-1)).toBe(-1);
   });
 
-  it("many post effects that each write once are fine", () => {
+  it("many effects that each write once are fine", () => {
     const s = signal(0);
     let seen = 0;
     const stop = effectScope(() => {
       for (let i = 0; i < 5000; i++) {
         const w = signal(0);
-        effect(() => void w());
-        postEffect(() => {
+        renderEffect(() => void w());
+        effect(() => {
           w(s());
           seen++;
         });
@@ -580,14 +580,14 @@ describe("effects that never settle", () => {
     stop();
   });
 
-  it("5000 post effects that write one shared signal are fine", () => {
+  it("5000 effects that write one shared signal are fine", () => {
     const s = signal(0);
     const total = signal(0);
     let shown = 0;
     const stop = effectScope(() => {
-      effect(() => void (shown = total()));
+      renderEffect(() => void (shown = total()));
       for (let i = 0; i < 5000; i++) {
-        postEffect(() => void (s(), total(untracked(total) + 1)));
+        effect(() => void (s(), total(untracked(total) + 1)));
       }
     });
     flush();
@@ -605,7 +605,7 @@ describe("nothing outlives a failed setup or a disposed owner", () => {
     let cleaned = 0;
     expect(() =>
       effectScope(() => {
-        effect(() => void (s(), runs++));
+        renderEffect(() => void (s(), runs++));
         onCleanup(() => cleaned++);
         throw new Error("setup");
       }),
@@ -624,8 +624,8 @@ describe("nothing outlives a failed setup or a disposed owner", () => {
     let late = 0;
     let cleaned = 0;
     runWithOwner(owner, () => {
-      effect(() => void (s(), runs++));
-      postEffect(() => void late++);
+      renderEffect(() => void (s(), runs++));
+      effect(() => void late++);
       onCleanup(() => cleaned++);
     });
     s(1);
@@ -667,12 +667,12 @@ describe("no lost updates or endless flushes", () => {
     let broken = true;
     let retry!: () => void;
     let shown = "";
-    effect(() => {
+    renderEffect(() => {
       if (boom()) throw new Error("other");
     });
     const view = errorBoundary(
       () => {
-        effect(() => {
+        renderEffect(() => {
           signal(0)();
           if (broken) throw new Error("mine");
         });
@@ -683,7 +683,7 @@ describe("no lost updates or endless flushes", () => {
         return "fallback";
       },
     );
-    effect(() => void (shown = view()));
+    renderEffect(() => void (shown = view()));
     flush();
     expect(shown).toBe("fallback");
     broken = false;
@@ -701,7 +701,7 @@ describe("no lost updates or endless flushes", () => {
       const view = errorBoundary(
         () => {
           for (let i = 0; i < 2; i++) {
-            effect(() => {
+            renderEffect(() => {
               if (reads) s();
               throw new Error(`run ${runs++}`);
             });
@@ -714,7 +714,7 @@ describe("no lost updates or endless flushes", () => {
           return "fallback";
         },
       );
-      effect(() => void view());
+      renderEffect(() => void view());
       expect(flush).toThrow("keeps changing");
       const after = runs;
       flush();
@@ -727,9 +727,9 @@ describe("no lost updates or endless flushes", () => {
     let on = true;
     let runs = 0;
     const stop = effectScope(() => {
-      postEffect(() => {
+      effect(() => {
         s();
-        effect(() => {
+        renderEffect(() => {
           if (++runs > 300_000) on = false;
           if (on) s(s() + 1);
         });
@@ -746,7 +746,7 @@ describe("no lost updates or endless flushes", () => {
     let runs = 0;
     const stop = effectScope(() => {
       computed(() => {
-        effect(() => {
+        renderEffect(() => {
           if (++runs > 300_000) on = false;
           if (on) s(s() + 1);
         });
@@ -768,7 +768,7 @@ describe("no lost updates or endless flushes", () => {
       return "same";
     });
     const seen: number[] = [];
-    effect(() => {
+    renderEffect(() => {
       seen.push(busy());
       same();
     });
@@ -787,7 +787,7 @@ describe("no lost updates or endless flushes", () => {
         return v;
       });
       const seen: number[] = [];
-      effect(() => void seen.push(c()));
+      renderEffect(() => void seen.push(c()));
       s(1);
       c();
       flush();
@@ -799,10 +799,10 @@ describe("no lost updates or endless flushes", () => {
     const s = signal(0);
     const inside: number[] = [];
     const outside: number[] = [];
-    effect(() => void outside.push(s()));
+    renderEffect(() => void outside.push(s()));
     const stop = effectScope(() => {
-      effect(() => void inside.push(s()));
-      effect(() =>
+      renderEffect(() => void inside.push(s()));
+      renderEffect(() =>
         onCleanup(() => {
           s(1);
           flush();
@@ -825,8 +825,8 @@ describe("no lost updates or endless flushes", () => {
       return s();
     });
     const outer = computed(() => inner() * 2);
-    stop = effect(() => void (outer(), runs++));
-    effect(() => void (other = s()));
+    stop = renderEffect(() => void (outer(), runs++));
+    renderEffect(() => void (other = s()));
     s(1);
     flush();
     expect([runs, other]).toEqual([1, 1]);
@@ -834,7 +834,7 @@ describe("no lost updates or endless flushes", () => {
 });
 
 describe("stopping something in the middle of an update", () => {
-  it("a loop that creates a new post effect each time is not started again", async () => {
+  it("a loop that creates a new effect each time is not started again", async () => {
     const open = signal(false);
     let on = true;
     let errors = 0;
@@ -847,9 +847,9 @@ describe("stopping something in the middle of an update", () => {
             if (++errors > 3) on = false;
           });
       });
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       open();
-      postEffect(() => {
+      effect(() => {
         if (on) open(!open());
       });
     });
@@ -872,8 +872,8 @@ describe("stopping something in the middle of an update", () => {
     });
     const row = computed(() => selected() + tick());
     const seen: number[] = [];
-    effect(() => void seen.push(selected()));
-    stop = effect(() => void row());
+    renderEffect(() => void seen.push(selected()));
+    stop = renderEffect(() => void row());
     tick(1);
     id(1);
     flush();
@@ -888,7 +888,7 @@ describe("stopping something in the middle of an update", () => {
       onCleanup(() => stop());
       return s();
     });
-    stop = effect(() => {
+    stop = renderEffect(() => {
       if (open()) {
         c();
         s();
@@ -897,7 +897,7 @@ describe("stopping something in the middle of an update", () => {
     open(false);
     flush();
     const seen: number[] = [];
-    effect(() => void seen.push(s()));
+    renderEffect(() => void seen.push(s()));
     s(1);
     flush();
     expect(seen).toEqual([0, 1]);
@@ -908,7 +908,7 @@ describe("stopping something in the middle of an update", () => {
     const other = signal(0);
     const seen: number[] = [];
     let stop!: () => void;
-    effect(() => void seen.push(other()));
+    renderEffect(() => void seen.push(other()));
     const c = computed(() => {
       if (s()) {
         stop();
@@ -916,7 +916,7 @@ describe("stopping something in the middle of an update", () => {
       }
       return 0;
     });
-    stop = effect(() => void c());
+    stop = renderEffect(() => void c());
     s(1);
     flush();
     expect(seen).toEqual([0, 1]);
@@ -942,12 +942,12 @@ describe("stopping something in the middle of an update", () => {
   it("a computed's cleanup can read the computed", () => {
     const s = signal(0);
     const seen: number[] = [];
-    effect(() => void s());
+    renderEffect(() => void s());
     const c: () => number = computed(() => {
       onCleanup(() => void c());
       return s();
     });
-    effect(() => void seen.push(c()));
+    renderEffect(() => void seen.push(c()));
     s(1);
     flush();
     expect(seen).toEqual([0, 1]);
@@ -959,11 +959,11 @@ describe("stopping something in the middle of an update", () => {
     let stop!: () => void;
     let runs = 0;
     const c = computed(() => {
-      effect(() => void (inner(), runs++));
+      renderEffect(() => void (inner(), runs++));
       onCleanup(() => stop());
       return s();
     });
-    stop = effect(() => void c());
+    stop = renderEffect(() => void c());
     s(1);
     flush();
     const before = runs;

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   batch,
   computed,
-  effect,
+  renderEffect,
   effectScope,
   flush,
   onCleanup,
@@ -32,7 +32,7 @@ describe("effects with a separate apply step", () => {
     apply: (v: T, prev: T | undefined) => Cleanup,
   ) {
     let prev: T | undefined;
-    return effect(() => {
+    return renderEffect(() => {
       const v = compute();
       untracked(() => {
         const c = apply(v, prev);
@@ -502,7 +502,7 @@ describe("plain effects", () => {
   }
 
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {
-    return effect(() => {
+    return renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });
@@ -516,7 +516,7 @@ describe("plain effects", () => {
     const target = signal(0);
 
     root(() =>
-      effect(() => {
+      renderEffect(() => {
         trig();
         update(target, (n) => n + 1);
       }),
@@ -536,7 +536,7 @@ describe("plain effects", () => {
     const log = vi.fn();
 
     root(() => {
-      effect(() => {
+      renderEffect(() => {
         if (type() === "a") log(valueA());
         else log(valueB());
       });
@@ -570,7 +570,7 @@ describe("plain effects", () => {
       const trig = signal(0);
       const seen: number[] = [];
       root(() => {
-        effect(() => {
+        renderEffect(() => {
           seen.push(s());
         });
         applyEffect(
@@ -593,7 +593,7 @@ describe("plain effects", () => {
       const m = computed(() => src() * 10);
       const seen: number[] = [];
       root(() => {
-        effect(() => {
+        renderEffect(() => {
           seen.push(m());
         });
         applyEffect(
@@ -617,7 +617,7 @@ describe("plain effects", () => {
           () => 0,
           () => {
             s(1);
-            effect(() => {
+            renderEffect(() => {
               seen.push(s());
             });
           },
@@ -631,7 +631,7 @@ describe("plain effects", () => {
       const runs = vi.fn(() => {
         s();
       });
-      root(() => effect(runs));
+      root(() => renderEffect(runs));
       s(1);
       flush();
       expect(runs).toHaveBeenCalledTimes(2);
@@ -647,7 +647,7 @@ describe("plain effects", () => {
             s(1);
           },
         );
-        effect(() => {
+        renderEffect(() => {
           seen.push(s());
         });
       });
@@ -661,12 +661,12 @@ describe("writes inside effects", () => {
   // lastEffect(fn): an untracked effect created last in its scope.
 
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {
-    return effect(() => {
+    return renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });
   }
-  const lastEffect = (fn: () => void) => effect(() => untracked(fn));
+  const lastEffect = (fn: () => void) => renderEffect(() => untracked(fn));
   const update = <T>(s: Signal<T>, fn: (p: T) => T) =>
     s(fn(untracked(() => s())));
 
@@ -757,7 +757,7 @@ describe("disposal during a flush", () => {
         return value();
       });
       view = appView;
-      effect(() => {
+      renderEffect(() => {
         appView();
       });
     });
@@ -779,7 +779,7 @@ describe("disposal during a flush", () => {
     try {
       disposers.push(
         root((dispose) => {
-          effect(() => {
+          renderEffect(() => {
             if (!go()) return;
             effects.push("first");
             dispose();
@@ -788,7 +788,7 @@ describe("disposal during a flush", () => {
       );
       disposers.push(
         root(() => {
-          effect(() => {
+          renderEffect(() => {
             if (!go()) return;
             effects.push("second");
           });
@@ -813,7 +813,7 @@ describe("disposal during a flush", () => {
     const disposers: (() => void)[] = [];
     const scopeWithEffect = (label: string, body?: () => void) =>
       effectScope(() => {
-        effect(() => {
+        renderEffect(() => {
           if (!go()) return;
           effects.push(label);
           body?.();
@@ -878,7 +878,7 @@ describe("writes inside scopes", () => {
     const write = make();
     const tick = signal(0);
     effectScope(() => {
-      effect(() => {
+      renderEffect(() => {
         tick();
         untracked(write);
       });
@@ -890,7 +890,7 @@ describe("writes inside scopes", () => {
     const write = make();
     const tick = signal(0);
     effectScope(() => {
-      effect(() => {
+      renderEffect(() => {
         tick();
         write();
       });
@@ -909,7 +909,7 @@ describe("first pass after mount", () => {
     let slot: unknown;
     const pairs: unknown[] = [];
     const [, dispose] = scope(() => {
-      effect(() => {
+      renderEffect(() => {
         screenX = x();
       });
       const when = computed(() => x() > 0);
@@ -922,7 +922,7 @@ describe("first pass after mount", () => {
             )
           : "closed",
       );
-      effect(() => {
+      renderEffect(() => {
         const c = children();
         slot = typeof c === "function" ? (c as () => unknown)() : c;
         pairs.push([untracked(x), slot]);
@@ -968,7 +968,7 @@ describe("own writes: scenarios", () => {
     it("direct self-write, then external revert re-runs", () => {
       const s = signal("idle");
       let runs = 0;
-      effect(() => {
+      renderEffect(() => {
         runs++;
         if (s() === "idle") s("pending");
       });
@@ -984,7 +984,7 @@ describe("own writes: scenarios", () => {
     it("untracked self-write, then external revert re-runs", () => {
       const s = signal("idle");
       let runs = 0;
-      effect(() => {
+      renderEffect(() => {
         runs++;
         if (s() !== "idle") return;
         untracked(() => s("pending"));
@@ -1000,10 +1000,10 @@ describe("own writes: scenarios", () => {
       const s = signal("idle");
       let runs = 0;
       let childRuns = 0;
-      effect(() => {
+      renderEffect(() => {
         runs++;
         if (s() !== "idle") return;
-        effect(() => {
+        renderEffect(() => {
           childRuns++;
           s("pending");
         });
@@ -1024,10 +1024,10 @@ describe("own writes: scenarios", () => {
       const s = signal("idle");
       const stops: (() => void)[] = [];
       let runs = 0;
-      effect(() => {
+      renderEffect(() => {
         runs++;
         if (s() !== "idle") return;
-        untracked(() => stops.push(effect(() => s("pending"))));
+        untracked(() => stops.push(renderEffect(() => s("pending"))));
       });
       flush();
       expect(runs).toBe(2);
@@ -1042,7 +1042,7 @@ describe("own writes: scenarios", () => {
       const s = signal("idle");
       const c = computed(() => s());
       const seen: string[] = [];
-      effect(() => {
+      renderEffect(() => {
         seen.push(c());
         if (c() === "idle") s("pending");
       });
@@ -1059,7 +1059,7 @@ describe("own writes: scenarios", () => {
       const c1 = computed(() => s() * 10);
       const c2 = computed(() => c1() + 1);
       const seen: number[] = [];
-      effect(() => {
+      renderEffect(() => {
         seen.push(c2());
         if (s() === 0) untracked(() => s(1));
       });
@@ -1078,7 +1078,7 @@ describe("own writes: scenarios", () => {
       const a = signal("a0");
       const b = signal("b0");
       let runs = 0;
-      effect(() => {
+      renderEffect(() => {
         runs++;
         if (a() === "a0") a("a1");
         if (b() === "b0") b("b1");
@@ -1099,7 +1099,7 @@ describe("own writes: scenarios", () => {
     it("A→B (own write), then A (external) re-runs", () => {
       const s = signal("idle");
       const states: string[] = [];
-      effect(() => {
+      renderEffect(() => {
         const v = s();
         states.push(v);
         if (v === "idle") untracked(() => s("pending"));
@@ -1114,7 +1114,7 @@ describe("own writes: scenarios", () => {
     it("re-runs on each of 5 external resets to idle", () => {
       const s = signal("idle");
       let runs = 0;
-      effect(() => {
+      renderEffect(() => {
         runs++;
         if (s() === "idle") untracked(() => s("pending"));
       });
@@ -1130,7 +1130,7 @@ describe("own writes: scenarios", () => {
     it("external write to a third value, then back to the old value", () => {
       const s = signal("idle");
       const states: string[] = [];
-      effect(() => {
+      renderEffect(() => {
         const v = s();
         states.push(v);
         if (v === "idle") s("pending");
@@ -1147,7 +1147,7 @@ describe("own writes: scenarios", () => {
     it("external write equal to the self-written value does not re-run", () => {
       const s = signal("idle");
       let runs = 0;
-      effect(() => {
+      renderEffect(() => {
         runs++;
         if (s() === "idle") s("pending");
       });
@@ -1163,7 +1163,7 @@ describe("own writes: scenarios", () => {
     it("self-write inside batch() within the run", () => {
       const s = signal("idle");
       let runs = 0;
-      effect(() => {
+      renderEffect(() => {
         runs++;
         if (s() === "idle") batch(() => s("pending"));
       });
@@ -1178,7 +1178,7 @@ describe("own writes: scenarios", () => {
     it("external revert inside batch() re-runs once at batch end", () => {
       const s = signal("idle");
       let runs = 0;
-      effect(() => {
+      renderEffect(() => {
         runs++;
         if (s() === "idle") s("pending");
       });
@@ -1194,7 +1194,7 @@ describe("own writes: scenarios", () => {
     it("external revert inside nested batch() flushes only at the outermost end", () => {
       const s = signal("idle");
       let runs = 0;
-      effect(() => {
+      renderEffect(() => {
         runs++;
         if (s() === "idle") s("pending");
       });
@@ -1213,7 +1213,7 @@ describe("own writes: scenarios", () => {
     it("external A→B→A inside one batch re-runs (it last saw the written value)", () => {
       const s = signal("idle");
       const states: string[] = [];
-      effect(() => {
+      renderEffect(() => {
         const v = s();
         states.push(v);
         if (v === "idle") s("pending");
@@ -1231,7 +1231,7 @@ describe("own writes: scenarios", () => {
       const s = signal("idle");
       let runs = 0;
       batch(() => {
-        effect(() => {
+        renderEffect(() => {
           runs++;
           if (s() === "idle") s("pending");
         });
@@ -1249,12 +1249,12 @@ describe("own writes: scenarios", () => {
     it("a reader created before the writer sees every value exactly once", () => {
       const s = signal("idle");
       const seen: string[] = [];
-      effect(() => {
+      renderEffect(() => {
         seen.push(s());
       });
       flush();
       let writerRuns = 0;
-      effect(() => {
+      renderEffect(() => {
         writerRuns++;
         if (s() === "idle") s("pending");
       });
@@ -1269,13 +1269,13 @@ describe("own writes: scenarios", () => {
     it("a reader created after the writer only sees settled values", () => {
       const s = signal("idle");
       let writerRuns = 0;
-      effect(() => {
+      renderEffect(() => {
         writerRuns++;
         if (s() === "idle") s("pending");
       });
       flush();
       const seen: string[] = [];
-      effect(() => {
+      renderEffect(() => {
         seen.push(s());
       });
       flush();
@@ -1296,12 +1296,12 @@ describe("own writes: scenarios", () => {
       const s = signal(0);
       let r1 = 0;
       let r2 = 0;
-      effect(() => {
+      renderEffect(() => {
         r1++;
         if (s() === 0) s(1);
       });
       flush();
-      effect(() => {
+      renderEffect(() => {
         r2++;
         if (s() === 1) s(2);
       });
@@ -1321,13 +1321,13 @@ describe("own writes: scenarios", () => {
     it("writer observes a value written by another effect during its run", () => {
       const s = signal(0);
       const w1Seen: number[] = [];
-      effect(() => {
+      renderEffect(() => {
         const v = s();
         w1Seen.push(v);
         if (v === 0) s(1);
       });
       flush();
-      effect(() => {
+      renderEffect(() => {
         if (s() === 1) s(2);
       });
       flush();
@@ -1341,11 +1341,11 @@ describe("own writes: scenarios", () => {
     it("effects notified by a write inside an effect run after the writer finishes", () => {
       const s = signal(0);
       const log: string[] = [];
-      effect(() => {
+      renderEffect(() => {
         if (s() === 1) log.push("reader");
       });
       flush();
-      effect(() => {
+      renderEffect(() => {
         log.push("writer:start");
         untracked(() => s(1));
         log.push("writer:end");
@@ -1359,11 +1359,11 @@ describe("own writes: scenarios", () => {
       const s = signal(0);
       const go = signal(0);
       const log: string[] = [];
-      effect(() => {
+      renderEffect(() => {
         if (s() > 0) log.push("B");
       });
       flush();
-      effect(() => {
+      renderEffect(() => {
         if (go() === 0) return;
         log.push("A:start");
         batch(() => s(untracked(s) + 1));
@@ -1381,7 +1381,7 @@ describe("own writes: scenarios", () => {
     it("a computed of the self-written signal reads the written value", () => {
       const s = signal(1);
       const double = computed(() => s() * 2);
-      effect(() => {
+      renderEffect(() => {
         if (s() === 1) s(5);
       });
       flush();
@@ -1400,12 +1400,12 @@ describe("own writes: scenarios", () => {
       const b = computed(() => s() * 2);
       const sum = computed(() => a() + b());
       const sumSeen: number[] = [];
-      effect(() => {
+      renderEffect(() => {
         sumSeen.push(sum());
       });
       flush();
       const writerSeen: number[] = [];
-      effect(() => {
+      renderEffect(() => {
         writerSeen.push(sum());
         if (s() === 0) s(1);
       });
@@ -1431,7 +1431,7 @@ describe("own writes: scenarios", () => {
       let bRuns = 0;
       const a = computed(() => (aRuns++, s() + 1));
       const b = computed(() => (bRuns++, s() * 2));
-      effect(() => {
+      renderEffect(() => {
         a();
         b();
         if (s() === 0) s(1);
@@ -1449,7 +1449,7 @@ describe("own writes: scenarios", () => {
     it("self-write equal to the current value: no extra runs", () => {
       const s = signal(1);
       let runs = 0;
-      effect(() => {
+      renderEffect(() => {
         runs++;
         s(s());
       });
@@ -1466,7 +1466,7 @@ describe("own writes: scenarios", () => {
     it("self-write A→B→A within one run nets to no change", () => {
       const s = signal("idle");
       let runs = 0;
-      effect(() => {
+      renderEffect(() => {
         runs++;
         if (s() !== "idle") return;
         s("pending");
@@ -1486,7 +1486,7 @@ describe("own writes: scenarios", () => {
       const flag = signal(true);
       const s = signal("idle");
       let runs = 0;
-      effect(() => {
+      renderEffect(() => {
         runs++;
         if (flag() && s() === "idle") s("pending");
       });
@@ -1514,7 +1514,7 @@ describe("own writes: scenarios", () => {
       const flag = signal(true);
       const s = signal("a");
       let runs = 0;
-      effect(() => {
+      renderEffect(() => {
         runs++;
         if (flag()) s();
         else s("written");
@@ -1536,7 +1536,7 @@ describe("own writes: scenarios", () => {
       const s = signal("idle");
       let runs = 0;
       let shouldThrow = false;
-      effect(() => {
+      renderEffect(() => {
         runs++;
         if (s() !== "idle") return;
         s("pending");
@@ -1565,7 +1565,7 @@ describe("own writes: scenarios", () => {
       let runs = 0;
       let shouldThrow = true;
       expect(() =>
-        effect(() => {
+        renderEffect(() => {
           runs++;
           if (s() !== "idle") return;
           s("pending");
@@ -1586,7 +1586,7 @@ describe("own writes: scenarios", () => {
         return s();
       });
       expect(() =>
-        effect(() => {
+        renderEffect(() => {
           c();
           untracked(() => s(1));
           throw new Error("from-effect");
@@ -1599,7 +1599,7 @@ describe("own writes: scenarios", () => {
     it("a dep read inside a nested effectScope is not tracked by the outer effect", () => {
       const s = signal("idle");
       let runs = 0;
-      effect(() => {
+      renderEffect(() => {
         runs++;
         let v = "";
         effectScope(() => {
@@ -1618,7 +1618,7 @@ describe("own writes: scenarios", () => {
     it("two levels of nested scopes are not tracked by the outer effect", () => {
       const s = signal("idle");
       let runs = 0;
-      effect(() => {
+      renderEffect(() => {
         runs++;
         let v = "";
         effectScope(() => {
@@ -1643,7 +1643,7 @@ describe("own writes: scenarios", () => {
     it("stopped effect does not run after a self-write and external revert", () => {
       const s = signal("idle");
       let runs = 0;
-      const stop = effect(() => {
+      const stop = renderEffect(() => {
         runs++;
         if (s() === "idle") s("pending");
       });
@@ -1661,7 +1661,7 @@ describe("own writes: scenarios", () => {
     it("stopped after a few cycles stays stopped", () => {
       const s = signal("idle");
       let runs = 0;
-      const stop = effect(() => {
+      const stop = renderEffect(() => {
         runs++;
         if (s() === "idle") s("pending");
       });
@@ -1681,7 +1681,7 @@ describe("own writes: scenarios", () => {
     it("onCleanup runs newest first before each re-run", () => {
       const s = signal("idle");
       const log: string[] = [];
-      const stop = effect(() => {
+      const stop = renderEffect(() => {
         const v = s();
         log.push(`run:${v}`);
         onCleanup(() => log.push(`cleanup:before:${v}`));
@@ -1713,10 +1713,10 @@ describe("own writes: scenarios", () => {
     it("child that self-writes is disposed before parent cleanup on re-run", () => {
       const s = signal("idle");
       const log: string[] = [];
-      effect(() => {
+      renderEffect(() => {
         if (s() !== "idle") return;
         log.push("parent:run");
-        effect(() => {
+        renderEffect(() => {
           log.push("child:run");
           s("pending");
           onCleanup(() => log.push("child:cleanup"));
@@ -1737,7 +1737,7 @@ describe("own writes: scenarios", () => {
       const s = signal("idle");
       let runs = 0;
       const dispose = effectScope(() => {
-        effect(() => {
+        renderEffect(() => {
           runs++;
           if (s() === "idle") s("pending");
         });
@@ -1760,7 +1760,7 @@ describe("own write changes a computed the effect read", () => {
     const s = signal(0);
     const c = computed(() => s() * 2);
     const seen: number[] = [];
-    effect(() => {
+    renderEffect(() => {
       seen.push(c());
       if (s() < 1) s(1);
     });
@@ -1776,7 +1776,7 @@ describe("own write changes a computed the effect read", () => {
       return t();
     });
     const seen: number[] = [];
-    effect(() => {
+    renderEffect(() => {
       seen.push(a());
       b();
     });
@@ -1790,9 +1790,9 @@ describe("effect re-runs", () => {
   it("a child effect's write to a signal the parent read re-runs the parent", () => {
     const s = signal(0);
     const seen: number[] = [];
-    effect(() => {
+    renderEffect(() => {
       seen.push(s());
-      effect(() => {
+      renderEffect(() => {
         if (untracked(s) === 0) s(1);
       });
     });
@@ -1805,7 +1805,7 @@ describe("effect re-runs", () => {
     const sigs = Array.from({ length: n }, () => signal(0));
     const comps = sigs.map((s) => computed(() => s() + 1));
     const t0 = performance.now();
-    effect(() => {
+    renderEffect(() => {
       for (let i = 0; i < n; i++) comps[i]();
       for (let i = 0; i < n; i++) untracked(() => sigs[i](untracked(sigs[i]) + 0));
       for (let i = 0; i < n; i++) sigs[i](1);
@@ -1823,7 +1823,7 @@ describe("own writes: edge cases", () => {
       return s();
     });
     let last: number | undefined;
-    effect(() => {
+    renderEffect(() => {
       s();
       last = c();
       if (last === 0) untracked(() => s(1));
@@ -1839,11 +1839,11 @@ describe("own writes: edge cases", () => {
     const s = signal(0);
     const go = signal(false);
     let runs = 0;
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       runs++;
       s();
       if (go()) {
-        effect(() => untracked(() => s(s() + 1)));
+        renderEffect(() => untracked(() => s(s() + 1)));
         stop();
       }
     });
@@ -1859,10 +1859,10 @@ describe("own writes: edge cases", () => {
     const t = signal(0);
     const rect = signal({ w: 0 });
     let runs = 0;
-    effect(() => {
+    renderEffect(() => {
       runs++;
       t();
-      effect(() => rect({ w: 100 + untracked(t) }));
+      renderEffect(() => rect({ w: 100 + untracked(t) }));
       rect().w;
     });
     flush();
@@ -1875,9 +1875,9 @@ describe("own writes: edge cases", () => {
     const x = signal(0);
     const b = signal(0);
     const seenB: number[] = [];
-    effect(() => seenB.push(b()));
+    renderEffect(() => seenB.push(b()));
     flush();
-    effect(() => {
+    renderEffect(() => {
       if (x() === 1) {
         b(1);
         throw new Error("A failed");
@@ -1901,7 +1901,7 @@ describe("an effect re-runs after its own writes", () => {
   it("runs once more to see its own write; a write back re-runs it", () => {
     const s = signal("idle");
     const seen: string[] = [];
-    effect(() => {
+    renderEffect(() => {
       seen.push(s());
       if (s() === "idle") untracked(() => s("pending"));
     });
@@ -1915,8 +1915,8 @@ describe("an effect re-runs after its own writes", () => {
   it("works for an effect created in another effect's first run", () => {
     const s = signal("idle");
     let runs = 0;
-    effect(() => {
-      effect(() => {
+    renderEffect(() => {
+      renderEffect(() => {
         runs++;
         if (s() === "idle") untracked(() => s("pending"));
       });
@@ -1930,10 +1930,10 @@ describe("an effect re-runs after its own writes", () => {
 
   it("works when another effect also reads the signal", () => {
     const s = signal(0);
-    effect(() => void s());
+    renderEffect(() => void s());
     flush();
     const seen: number[] = [];
-    effect(() => {
+    renderEffect(() => {
       const v = s();
       seen.push(v);
       if (v < 3) untracked(() => s(v + 1));
@@ -1946,7 +1946,7 @@ describe("an effect re-runs after its own writes", () => {
     const s = signal(0);
     const c = computed(() => s() % 5);
     const seen: string[] = [];
-    effect(() => {
+    renderEffect(() => {
       seen.push(`${c()}:${s()}`);
       if (untracked(s) < 5) s(5);
     });
@@ -1957,9 +1957,9 @@ describe("an effect re-runs after its own writes", () => {
   it("a child's settling write re-runs the parent once", () => {
     const sel = signal<string | null>(null);
     const seen: (string | null)[] = [];
-    effect(() => {
+    renderEffect(() => {
       seen.push(sel());
-      effect(() => {
+      renderEffect(() => {
         if (untracked(sel) === null) sel("first");
       });
     });
@@ -1971,7 +1971,7 @@ describe("an effect re-runs after its own writes", () => {
     const s = signal(0);
     let runs = 0;
     expect(() =>
-      effect(() => {
+      renderEffect(() => {
         runs++;
         s();
         untracked(() => s(1));
@@ -1986,7 +1986,7 @@ describe("an effect re-runs after its own writes", () => {
     const st = signal("idle");
     let runs = 0;
     const stopScope = effectScope(() => {
-      effect(() => {
+      renderEffect(() => {
         runs++;
         if (kill()) stopScope();
         if (st() === "idle") st("pending");
@@ -2013,7 +2013,7 @@ describe("an effect re-runs after its own writes", () => {
     const st = signal("idle");
     let stopped = false;
     let afterStop = 0;
-    const stop: () => void = effect(() => {
+    const stop: () => void = renderEffect(() => {
       if (stopped) afterStop++;
       if (done() && stop) {
         stop();
@@ -2035,9 +2035,9 @@ describe("an effect re-runs after its own writes", () => {
     const s = signal(0);
     let depth = 0;
     let max = 0;
-    effect(() => {
+    renderEffect(() => {
       max = Math.max(max, ++depth);
-      effect(() => void s());
+      renderEffect(() => void s());
       if (s() < 1) s(1);
       depth--;
     });
@@ -2049,7 +2049,7 @@ describe("an effect re-runs after its own writes", () => {
   it("an endless self-write does not recurse on creation; its re-run is queued", () => {
     const s = signal(0);
     let runs = 0;
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       runs++;
       s(s() + 1);
     });

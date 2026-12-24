@@ -44,11 +44,11 @@ describe("visualViewport", () => {
     // under test, so the effect has to come from that same fresh graph — a
     // statically imported one subscribes to a runtime nothing here writes to.
     const { visualViewport } = await import("./visual-viewport.ts");
-    const { effect, effectScope, flush } = await import("@/signals/index.ts");
+    const { renderEffect, effectScope, flush } = await import("@/signals/index.ts");
 
     const seen: number[] = [];
     effectScope(() => {
-      effect(() => seen.push(visualViewport.height()));
+      renderEffect(() => seen.push(visualViewport.height()));
     });
 
     // The keyboard: a resize with no scroll.

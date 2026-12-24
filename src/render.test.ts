@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { effect, onCleanup, signal, flush } from "./signals";
+import { renderEffect, onCleanup, signal, flush } from "./signals";
 import { render } from "./render";
 import { createElement } from "./jsx-runtime/element";
 
@@ -10,7 +10,7 @@ describe("render", () => {
     const count = signal(0);
 
     const unmount = render(target, () => {
-      effect(() => log.push(`count:${count()}`));
+      renderEffect(() => log.push(`count:${count()}`));
       onCleanup(() => log.push("cleanup"));
       const el = document.createElement("span");
       el.textContent = "hi";
@@ -41,7 +41,7 @@ describe("render", () => {
     const count = signal(0);
 
     const unmount = render(target, () => {
-      effect(() => log.push(`count:${count()}`));
+      renderEffect(() => log.push(`count:${count()}`));
       return null;
     });
 
@@ -69,7 +69,7 @@ describe("render", () => {
     const target = document.createElement("div");
     document.body.append(target);
     let unmount: (() => void) | undefined;
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       other();
       unmount ??= render(target, () => document.createElement("x-render-conn"));
     });
@@ -95,7 +95,7 @@ describe("render", () => {
     const target = document.querySelector("main")!;
     const unmount = render(target, () => document.createElement("x-render-gone"));
     let runs = 0;
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       runs++;
       unmount();
     });

@@ -1,4 +1,4 @@
-import { effect, MaybeReactive, onCleanup } from "@/signals";
+import { renderEffect, MaybeReactive, onCleanup } from "@/signals";
 import { mountChild, Children } from "./children";
 import type { Props } from "./infer";
 import { MATHML_NAMESPACE, SVG_NAMESPACE } from "./constants";
@@ -73,7 +73,7 @@ export function Fragment(
     if (typeof source === "function") {
       // Signal, computed, or a plain thunk — a live region either way; a
       // thunk that tracks nothing simply runs once.
-      effect(() => {
+      renderEffect(() => {
         const value = (source as () => unknown)();
         slot.set(parseHtml(value == null ? "" : String(value), ns));
       });

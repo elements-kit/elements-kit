@@ -1,7 +1,7 @@
 import { describe, expect, it, test } from "vitest";
 import {
   computed,
-  effect,
+  renderEffect,
   effectScope,
   flush,
   onCleanup,
@@ -52,7 +52,7 @@ describe("signal, effect and computed basics", () => {
     return result;
   }
 
-  const runOnce = (fn: () => void) => effect(() => untracked(fn));
+  const runOnce = (fn: () => void) => renderEffect(() => untracked(fn));
 
   describe("Create signals", () => {
     test("Create and read a computed", () => {
@@ -76,7 +76,7 @@ describe("signal, effect and computed basics", () => {
       let runs = 0,
         total = 0;
       root(() => {
-        effect(() => {
+        renderEffect(() => {
           runs++;
           total = 0;
           for (let i = 0; i < 1000; i++) total += value();
@@ -94,7 +94,7 @@ describe("signal, effect and computed basics", () => {
       const value = signal(0);
       let runs = 0;
       const dispose = root((dispose) => {
-        effect(() => {
+        renderEffect(() => {
           runs++;
           for (let i = 0; i < 1000; i++) value();
         });
@@ -117,7 +117,7 @@ describe("signal, effect and computed basics", () => {
         total = 0;
 
       root(() => {
-        effect(() => {
+        renderEffect(() => {
           runs++;
           total = 0;
           if (enabled()) {
@@ -163,7 +163,7 @@ describe("signal, effect and computed basics", () => {
         let temp: string;
         const name = signal("John"),
           memo = computed(() => `Hello ${name()}`);
-        effect(() => void (temp = `${memo()}!!!`));
+        renderEffect(() => void (temp = `${memo()}!!!`));
         expect(temp!).toBe("Hello John!!!");
         name("Jake");
         flush();
@@ -174,7 +174,7 @@ describe("signal, effect and computed basics", () => {
       root(() => {
         let temp: string;
         const sign = signal("thoughts");
-        effect(() => void (temp = `unpure ${sign()}`));
+        renderEffect(() => void (temp = `unpure ${sign()}`));
         expect(temp!).toBe("unpure thoughts");
         sign("mind");
         flush();
@@ -185,7 +185,7 @@ describe("signal, effect and computed basics", () => {
       root(() => {
         let temp: string;
         const sign = signal<() => string>(() => "thoughts");
-        effect(() => void (temp = `unpure ${sign()()}`));
+        renderEffect(() => void (temp = `unpure ${sign()()}`));
         expect(temp!).toBe("unpure thoughts");
         sign(() => "mind");
         flush();
@@ -199,7 +199,7 @@ describe("signal, effect and computed basics", () => {
       root(() => {
         let temp: string;
         const sign = signal("thoughts");
-        effect(() => void (temp = `unpure ${untracked(sign)}`));
+        renderEffect(() => void (temp = `unpure ${untracked(sign)}`));
         expect(temp!).toBe("unpure thoughts");
         sign("mind");
         flush();
@@ -215,8 +215,8 @@ describe("signal, effect and computed basics", () => {
         let count = 0;
         const a = signal(1);
         const b = signal(0);
-        effect(() => void (count += a()));
-        effect(() => {
+        renderEffect(() => void (count += a()));
+        renderEffect(() => {
           a(untracked(a) + b());
         });
         b(untracked(b) + 1);
@@ -229,8 +229,8 @@ describe("signal, effect and computed basics", () => {
         let error: Error;
         const a = signal(0);
         const b = signal(0);
-        effect(() => void (a() + b()));
-        effect(() => {
+        renderEffect(() => void (a() + b()));
+        renderEffect(() => {
           try {
             a(1);
             throw new Error("test");
@@ -251,8 +251,8 @@ describe("signal, effect and computed basics", () => {
       root(() => {
         let count = 0;
         const a = signal(0);
-        effect(() => void (count = a()));
-        effect(() => {
+        renderEffect(() => void (count = a()));
+        renderEffect(() => {
           a(1);
           a(0);
         });
@@ -266,7 +266,7 @@ describe("signal, effect and computed basics", () => {
       root(() => {
         let temp: string | undefined;
         const sign = signal("thoughts");
-        effect(() => {
+        renderEffect(() => {
           sign();
           flush();
           onCleanup(() => (temp = "after"));

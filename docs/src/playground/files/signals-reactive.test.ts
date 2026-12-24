@@ -16,6 +16,7 @@ test("reactive field drives effects and computeds", () => {
   const c = new Counter();
   const seen: number[] = [];
   const stop = effect(() => seen.push(c.count));
+  flush(); // first run
   c.count = 1;
   flush();
   c.count = 2;

@@ -1,7 +1,7 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource elements-kit */
 import { describe, it, expect, vi } from "vitest";
-import { signal, computed, effect, flush } from "../signals";
+import { signal, computed, renderEffect, flush } from "../signals";
 import { disposeElement } from "./element";
 
 // ---------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { signal, computed, effect, flush } from "../signals";
+import { signal, computed, renderEffect, flush } from "../signals";
 import { createElement, disposeElement } from "./element";
 import { slot } from "../slot";
 
@@ -128,7 +128,7 @@ describe("@slot — direct property assignment", () => {
     const s = signal(0);
 
     const child = createElement(() => {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy();
       });

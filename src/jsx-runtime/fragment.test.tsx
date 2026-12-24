@@ -1,7 +1,7 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource elements-kit */
 import { describe, it, expect, vi } from "vitest";
-import { signal, effect, flush } from "../signals";
+import { signal, renderEffect, flush } from "../signals";
 import { createElement, disposeElement } from "./element";
 import { For } from "@/for";
 import { Fragment } from "./fragment";
@@ -44,7 +44,7 @@ describe("Fragment (<>...</>) — JSX syntax", () => {
     const s = signal(0);
 
     function Comp() {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy();
       });
@@ -71,14 +71,14 @@ describe("Fragment (<>...</>) — JSX syntax", () => {
     const s = signal(0);
 
     function A() {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy1();
       });
       return <span />;
     }
     function B() {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy2();
       });
@@ -111,7 +111,7 @@ describe("Fragment (<>...</>) — JSX syntax", () => {
         <For each={[{ id: "1" }, { id: "2" }]} by={(item: any) => item.id}>
           {() =>
             createElement(() => {
-              effect(() => {
+              renderEffect(() => {
                 s();
                 spy();
               });
@@ -140,7 +140,7 @@ describe("Fragment (<>...</>) — JSX syntax", () => {
     const s = signal(0);
 
     function Comp() {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy();
       });
@@ -227,7 +227,7 @@ describe("Fragment (<>...</>) — JSX syntax", () => {
     const s = signal(0);
 
     function Comp() {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy();
       });

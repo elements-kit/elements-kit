@@ -30,7 +30,7 @@ export function effectsInert(): boolean {
 
 /**
  * @internal Set by the server renderer for the length of a render: `effect()`
- * then returns a no-op stop without running. Returns the previous flag.
+ * and `renderEffect()` then return a no-op stop without running. Returns the previous flag.
  */
 export function setInertEffects(value: boolean): boolean {
   const prev = modeState.inertEffects;

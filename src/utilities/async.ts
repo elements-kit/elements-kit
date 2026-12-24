@@ -1,6 +1,6 @@
 import {
   CLAIM,
-  effect,
+  renderEffect,
   getOwner,
   MaybeReactive,
   resolve,
@@ -207,7 +207,7 @@ export class Async<TInput = undefined, TOutput = unknown> {
     }
     this.stop();
     this.#cleanup = runWithOwner(this.#owner, () =>
-      effect(() => {
+      renderEffect(() => {
         // untrack parameters and fn resolution to avoid intermediate states
         untracked(() => this.#execute(...args));
       }),
@@ -247,7 +247,7 @@ export class Async<TInput = undefined, TOutput = unknown> {
     this.stop();
 
     this.#cleanup = runWithOwner(this.#owner, () =>
-      effect(() => {
+      renderEffect(() => {
         this.#execute(...args);
       }),
     );

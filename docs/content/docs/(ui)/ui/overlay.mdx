@@ -257,7 +257,7 @@ An area you write, every field reactive — a sheet whose edge follows the keybo
 
 ```ts
 const sheet = new MutableArea({ ymax: VIEWPORT_BOX.ymax, yalign: Align.end });
-effect(() => {
+renderEffect(() => {
   sheet.ymax = VIEWPORT_BOX.ymax; // rests on the visual viewport's bottom
 });
 ```

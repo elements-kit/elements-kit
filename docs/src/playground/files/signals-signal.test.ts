@@ -11,6 +11,7 @@ test("effects see the latest write on the next flush", () => {
   const count = signal(0);
   const seen: number[] = [];
   const stop = effect(() => seen.push(count()));
+  flush(); // first run
   count(1);
   count(2);
   expect(count()).toBe(2); // the value itself is already there
@@ -26,6 +27,7 @@ test("dedupes equal writes (===)", () => {
     count();
     runs++;
   });
+  flush(); // first run
   count(0); // same value
   flush();
   stop();

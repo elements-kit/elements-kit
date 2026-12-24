@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { batch, computed, effect, flush, getOwner, signal, trigger } from "./index.ts";
+import { batch, computed, renderEffect, flush, getOwner, signal, trigger } from "./index.ts";
 import { watch } from "./lib.ts";
 
 describe("watch", () => {
@@ -53,7 +53,7 @@ describe("watch", () => {
     const run = vi.fn(() => {
       if (go()) a(go());
     });
-    effect(run);
+    renderEffect(run);
     go(1);
     flush();
     expect(owners).toEqual([undefined]);

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { effect, isReactive, onCleanup, signal, flush } from "./signals";
+import { renderEffect, isReactive, onCleanup, signal, flush } from "./signals";
 import { For } from "./for";
 
 // ─ Helpers ────────────────────────────────────────────────────────────────────
@@ -13,7 +13,7 @@ function mount<T>(
   const container = document.createElement("div");
   const list = new For<T>();
   if (typeof each === "function")
-    effect(() => {
+    renderEffect(() => {
       list.each = each();
     });
   else {
@@ -299,7 +299,7 @@ describe("For", () => {
       list.children = (item, index) => {
         renders++;
         const li = document.createElement("li");
-        effect(() => {
+        renderEffect(() => {
           li.textContent = `${index()}${item().text}`;
         });
         return li;

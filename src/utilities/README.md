@@ -1,6 +1,6 @@
 # Utilities
 
-Reactive helpers over core primitives (`signal`, `computed`, `effect`, `postEffect`, `effectScope`, `onCleanup`, `trigger`, `batch`, `untracked`).
+Reactive helpers over core primitives (`signal`, `computed`, `effect`, `renderEffect`, `effectScope`, `onCleanup`, `trigger`, `batch`, `untracked`).
 
 Overview → [README](../../README.md). Contracts (cleanup, deps) → [ARCHITECTURE](../../ARCHITECTURE.md). Quality bars + versioning → [CONTRIBUTING](../../CONTRIBUTING.md).
 

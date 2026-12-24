@@ -1,4 +1,4 @@
-import { type Computed, effect, signal } from "../signals/index.ts";
+import { type Computed, renderEffect, signal } from "../signals/index.ts";
 import { createTimeout } from "@/utilities/timeout.ts";
 
 /**
@@ -37,7 +37,7 @@ export function createThrottled<T>(
     false,
   );
 
-  effect(() => {
+  renderEffect(() => {
     latest = getter();
 
     if (firstRun) {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { effect, effectScope, signal, flush } from "@/signals/index.ts";
+import { renderEffect, effectScope, signal, flush } from "@/signals/index.ts";
 import { on } from "./event-listener.ts";
 
 afterEach(() => {
@@ -30,7 +30,7 @@ describe("createEventListener", () => {
     document.body.appendChild(el);
     const handler = vi.fn();
 
-    effect(() => {
+    renderEffect(() => {
       on(el, "click", handler);
     });
 
@@ -43,7 +43,7 @@ describe("createEventListener", () => {
     document.body.appendChild(el);
     const handler = vi.fn();
 
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       on(el, "click", handler);
     });
 
@@ -96,7 +96,7 @@ describe("createEventListener", () => {
     const count = signal(0);
     const seen: number[] = [];
     const off = on(button, "click", () => seen.push(count()));
-    const stop = effect(() => button.click());
+    const stop = renderEffect(() => button.click());
 
     count(1);
     flush();
@@ -115,9 +115,9 @@ describe("createEventListener", () => {
     const open = signal(true);
     const seen: number[] = [];
     const off = on(button, "click", () => {
-      effect(() => void seen.push(count()));
+      renderEffect(() => void seen.push(count()));
     });
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       if (open()) button.click();
     });
 
@@ -138,7 +138,7 @@ describe("createEventListener", () => {
     const off = on(button, "click", () => {
       on(other, "click", () => inner());
     });
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       run();
       button.click();
     });
@@ -167,7 +167,7 @@ describe("createEventListener", () => {
     const button = document.createElement("button");
     const run = signal(0);
     const seen: number[] = [];
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       const n = run();
       on(button, "click", () => seen.push(n));
     });

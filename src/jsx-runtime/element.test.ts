@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import {
   signal,
   computed,
-  effect,
+  renderEffect,
   effectScope,
   onCleanup,
   resolve,
@@ -33,7 +33,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     const s = signal(0);
 
     mount(() => {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy();
       });
@@ -48,7 +48,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     const s = signal(0);
 
     mount(() => {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy();
       });
@@ -66,7 +66,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     const s = signal(0);
 
     const el = mount(() => {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy();
       });
@@ -86,11 +86,11 @@ describe("createElement (function component) — effectScope lifecycle", () => {
 
     const el = mount(() => {
       effectScope(() => {
-        effect(() => {
+        renderEffect(() => {
           s();
           spy();
         });
-        effect(() => {
+        renderEffect(() => {
           s();
           spy();
         });
@@ -108,7 +108,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
   it("onCleanup registered in component effect fires on disposeElement", () => {
     const cleanup = vi.fn();
     const el = mount(() => {
-      effect(() => {
+      renderEffect(() => {
         onCleanup(cleanup);
       });
       return document.createElement("div");
@@ -124,7 +124,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     const s = signal(0);
 
     const el = mount(() => {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy();
       });
@@ -145,7 +145,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
 
     // null return — scope must be disposed inline
     const el = mount(() => {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy();
       });
@@ -171,7 +171,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     const s = signal(0);
 
     const child1 = createElement(() => {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy1();
       });
@@ -179,7 +179,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     }, {}) as Element;
 
     const child2 = createElement(() => {
-      effect(() => {
+      renderEffect(() => {
         s();
         spy2();
       });
@@ -209,7 +209,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     const parent = createElement("div", {
       children: () =>
         createElement(() => {
-          effect(() => {
+          renderEffect(() => {
             s();
             spy();
           });
@@ -240,7 +240,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
       by: (item: any) => item.id,
       children: () =>
         createElement(() => {
-          effect(() => {
+          renderEffect(() => {
             s();
             spy();
           });
@@ -276,7 +276,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
       by: (item: any) => item.id,
       children: () =>
         createElement(() => {
-          effect(() => {
+          renderEffect(() => {
             s();
             spy();
           });
@@ -298,7 +298,7 @@ describe("createElement (function component) — effectScope lifecycle", () => {
     const s = signal(0);
 
     const el = mount(() => {
-      effect(() => {
+      renderEffect(() => {
         s();
         onCleanup(bodyCleanup);
       });
@@ -327,7 +327,7 @@ describe("createElement (function component) — props pass through raw", () => 
 
     mount(
       (props: { count: () => number }) => {
-        effect(() => seen.push(props.count()));
+        renderEffect(() => seen.push(props.count()));
         return document.createElement("div");
       },
       { count },
@@ -387,7 +387,7 @@ describe("createElement (function component) — props pass through raw", () => 
     const seen: number[] = [];
 
     const Child = (props: any) => {
-      effect(() => seen.push(props.value()));
+      renderEffect(() => seen.push(props.value()));
       return document.createElement("span");
     };
 
@@ -409,7 +409,7 @@ describe("createElement (function component) — props pass through raw", () => 
 
     mount(
       (props: any) => {
-        effect(() => seen.push(props.double()));
+        renderEffect(() => seen.push(props.double()));
         return document.createElement("div");
       },
       { double },

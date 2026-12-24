@@ -1,7 +1,7 @@
 import { Activity, StrictMode, act, createElement as h, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { computed, effect, flush, signal } from "@/signals/index.ts";
+import { computed, renderEffect, flush, signal } from "@/signals/index.ts";
 import { useScope, useSignal } from "./react.ts";
 
 let host: HTMLElement;
@@ -36,7 +36,7 @@ describe("useScope", () => {
     const count = signal(1);
     const seen: number[] = [];
     const callback = () => {
-      effect(() => {
+      renderEffect(() => {
         seen.push(count());
       });
       return computed(() => count() * 2);
@@ -81,7 +81,7 @@ describe("useScope", () => {
     const count = signal(1);
     const log: string[] = [];
     const by = (n: number) => () => {
-      effect(() => {
+      renderEffect(() => {
         log.push(`x${n}: ${count()}`);
         return () => log.push(`x${n} stopped`);
       });
@@ -106,7 +106,7 @@ describe("useScope", () => {
     let value: unknown = "unset";
     let renders = 0;
     const callback = () => {
-      effect(() => {
+      renderEffect(() => {
         seen.push(count());
       });
     };

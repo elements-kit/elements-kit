@@ -7,7 +7,7 @@ import { resolveChild } from "../jsx-runtime/children";
 import { Slot } from "../slot";
 import {
   CLAIM,
-  effect,
+  renderEffect,
   effectScope,
   isReactive,
   onCleanup,
@@ -278,7 +278,7 @@ function claimDynamic(
 
   const slot = claimSlot(cur, om);
   const keepWhilePending = Boolean(region) && claimed;
-  effect(() => {
+  renderEffect(() => {
     const value = getter();
     if (keepWhilePending && region!.pending()) return;
     slot.set(resolveChild(value as never));
@@ -308,7 +308,7 @@ function claimAsync(cur: Cursor, p: AsyncLike, om?: OnMismatch): void {
     claim?.(record);
   }
   const slot = claimSlot(cur, om);
-  effect(() => {
+  renderEffect(() => {
     // Server content stays visible until the client-side value settles —
     // hydration does not blank pending (or not-yet-run idle) async regions.
     if (p.state !== "fulfilled" && p.state !== "rejected") return;
@@ -378,7 +378,7 @@ function claimRawRegion(
   // the region on subsequent changes. A fresh-built region has no server
   // content to keep, so it renders immediately.
   let first = claimed;
-  effect(() => {
+  renderEffect(() => {
     const value = (source as () => unknown)();
     if (first) {
       first = false;

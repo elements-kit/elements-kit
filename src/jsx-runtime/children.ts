@@ -1,4 +1,4 @@
-import { effect, onCleanup } from "../signals";
+import { renderEffect, onCleanup } from "../signals";
 import { Slot } from "../slot";
 import { type Disposer, OWNER, type Owned } from "./dispose";
 import { PropsTarget } from "./properties";
@@ -221,7 +221,7 @@ export function mountChild(
   if (typeof child === "function") {
     const slot = new Slot();
     el.appendChild(slot.get());
-    effect(() => slot.set(resolveChild(child())));
+    renderEffect(() => slot.set(resolveChild(child())));
     onCleanup(() => slot.clear());
     return;
   }

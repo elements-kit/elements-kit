@@ -84,7 +84,7 @@ function ThemeToggle() {
 
 ### How it works
 
-`useSignal` wraps `useSyncExternalStore`. It watches the value, without creating an `effect`, and calls React's `onStoreChange` callback as soon as a write changes something the value reads. This is concurrent-mode safe — React can interrupt renders without missing updates.
+`useSignal` wraps `useSyncExternalStore`. It watches the value, without creating an effect, and calls React's `onStoreChange` callback as soon as a write changes something the value reads. This is concurrent-mode safe — React can interrupt renders without missing updates.
 
 ```tsx
 // Accepts any () => T — both Signal<T> and Computed<T>
@@ -134,7 +134,7 @@ Creates a signal effect scope tied to the component's lifetime. All effects regi
 
 If the callback returns a `Computed<T>`, `useScope` subscribes to it and returns the current value — like `useSignal` but with its own scope for side effects.
 
-The callback and the first run of its effects happen during render, not at mount.
+The callback runs during render, not at mount. So does the first run of a `renderEffect` in it; an `effect` waits for the next microtask.
 
 **Shown again.** When React cleans up a component and shows it again, as StrictMode does in development, the scope stops and the callback runs again in a new one. State created in the callback starts over.
 
@@ -147,7 +147,7 @@ import { effect } from "elements-kit/signals";
 import { useScope } from "elements-kit/integrations/react";
 
 function Analytics() {
-  // Effects first run while the component renders
+  // Both stop when the component unmounts
   useScope(() => {
     effect(() => console.log("page:", currentPage()));
     effect(() => console.log("user:", currentUser()));

@@ -1,4 +1,4 @@
-import { effect, isReactive } from "../signals";
+import { renderEffect, isReactive } from "../signals";
 import { on } from "../utilities/event-listener.ts";
 import { setSelectValue } from "./select";
 import { inSetter } from "./setter";
@@ -120,7 +120,7 @@ export function applyProps(
     if (ns === "on") {
       const evName = key.slice(colonIdx + 1);
       if (isReactive(value)) {
-        effect(() => {
+        renderEffect(() => {
           on(node as EventTarget, evName, value() as EventListener);
         });
       } else {
@@ -131,7 +131,7 @@ export function applyProps(
 
     if (isReactive(value)) {
       // What the setter starts ends at the next change; elements it builds don't.
-      effect(() => {
+      renderEffect(() => {
         const next = value();
         inSetter(() => setProp(node, key, next));
       });

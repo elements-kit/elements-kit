@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
-  effect,
+  renderEffect,
   effectScope,
   flush,
   isReactive,
@@ -25,7 +25,7 @@ const make = (target: Parameters<typeof createElementRect>[0]) => {
 const watch = (rect: ElementRect) => {
   const seen = { x: 0, y: 0, width: 0, height: 0 };
   live.push(
-    effect(() => {
+    renderEffect(() => {
       seen.x = rect.x();
       seen.y = rect.y();
       seen.width = rect.width();
@@ -181,7 +181,7 @@ describe("createElementRect", () => {
     const rect = make(el);
     let runs = 0;
     live.push(
-      effect(() => {
+      renderEffect(() => {
         rect.width();
         runs++;
       }),
@@ -242,7 +242,7 @@ describe("createElementRect: tracks only while read", () => {
     const { el, gbcr } = element(box(0, 10));
     const rect = make(el);
 
-    effect(() => void rect.y())();
+    renderEffect(() => void rect.y())();
     gbcr.mockClear();
     document.body.dispatchEvent(new Event("scroll"));
     window.dispatchEvent(new Event("resize"));
@@ -254,7 +254,7 @@ describe("createElementRect: tracks only while read", () => {
   it("measures fresh when a reader returns", () => {
     const { el, gbcr } = element(box(0, 10));
     const rect = make(el);
-    effect(() => void rect.y())();
+    renderEffect(() => void rect.y())();
 
     // Moved while nobody read it: no event reached it.
     gbcr.mockReturnValue(box(0, 70));
@@ -301,7 +301,7 @@ describe("createElementRect: dispose", () => {
     const ro = fakeObserver();
     const stop = effectScope(() => {
       const rect = createElementRect(document.createElement("div"));
-      effect(() => void rect.x());
+      renderEffect(() => void rect.x());
     });
 
     stop();

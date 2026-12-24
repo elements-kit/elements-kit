@@ -1,4 +1,4 @@
-import { type Computed, effect, signal } from "@/signals/index.ts";
+import { type Computed, renderEffect, signal } from "@/signals/index.ts";
 import { createTimeout } from "@/utilities/timeout.ts";
 
 /**
@@ -27,7 +27,7 @@ export function createDebounced<T>(
   let latest: T;
   const { reset } = createTimeout(() => s(latest), delay, false);
 
-  effect(() => {
+  renderEffect(() => {
     latest = getter();
     reset();
   });

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   batch,
   computed,
-  effect,
+  renderEffect,
   effectScope,
   flush,
   onCleanup,
@@ -77,9 +77,9 @@ describe("roots", () => {
     const fx = vi.fn();
 
     const stopEffect = root((dispose) => {
-      effect(() => {
+      renderEffect(() => {
         $x();
-        root(() => void effect(() => fx($x())));
+        root(() => void renderEffect(() => fx($x())));
       });
       return dispose;
     });
@@ -138,7 +138,7 @@ describe("onCleanup order", () => {
     const disposeC = vi.fn();
 
     const stopEffect = root((dispose) => {
-      effect(() => {
+      renderEffect(() => {
         onCleanup(disposeA);
         onCleanup(disposeB);
         onCleanup(disposeC);
@@ -157,12 +157,12 @@ describe("onCleanup order", () => {
     const dispose = vi.fn();
 
     root(() => {
-      effect(() => {
+      renderEffect(() => {
         onCleanup(dispose);
       });
 
       const stopEffect = root((dispose) => {
-        effect(() => {});
+        renderEffect(() => {});
         return dispose;
       });
 
@@ -178,12 +178,12 @@ describe("onCleanup order", () => {
     let calls = 0;
 
     const stopEffect = root((dispose) => {
-      effect(() => {
+      renderEffect(() => {
         onCleanup(() => disposeParent(++calls));
-        effect(() => {
+        renderEffect(() => {
           onCleanup(() => disposeA(++calls));
         });
-        effect(() => {
+        renderEffect(() => {
           onCleanup(() => disposeB(++calls));
         });
       });
@@ -203,16 +203,16 @@ describe("onCleanup order", () => {
     const dispose = root((dispose) => {
       root(() => {
         onCleanup(() => disposals.push("SUBTREE 1"));
-        effect(() => onCleanup(() => disposals.push("+A1")));
-        effect(() => onCleanup(() => disposals.push("+B1")));
-        effect(() => onCleanup(() => disposals.push("+C1")));
+        renderEffect(() => onCleanup(() => disposals.push("+A1")));
+        renderEffect(() => onCleanup(() => disposals.push("+B1")));
+        renderEffect(() => onCleanup(() => disposals.push("+C1")));
       });
 
       root(() => {
         onCleanup(() => disposals.push("SUBTREE 2"));
-        effect(() => onCleanup(() => disposals.push("+A2")));
-        effect(() => onCleanup(() => disposals.push("+B2")));
-        effect(() => onCleanup(() => disposals.push("+C2")));
+        renderEffect(() => onCleanup(() => disposals.push("+A2")));
+        renderEffect(() => onCleanup(() => disposals.push("+B2")));
+        renderEffect(() => onCleanup(() => disposals.push("+C2")));
       });
 
       onCleanup(() => disposals.push("ROOT"));
@@ -264,7 +264,7 @@ describe("re-entrant dispose from cleanup", () => {
           }
           return current;
         });
-        effect(() => void memo());
+        renderEffect(() => void memo());
       });
 
       version(1);
@@ -289,7 +289,7 @@ describe("re-entrant dispose from cleanup", () => {
           }
           return current;
         });
-        effect(() => void memo());
+        renderEffect(() => void memo());
         onCleanup(() => log.push("root"));
       });
 
@@ -303,7 +303,7 @@ describe("re-entrant dispose from cleanup", () => {
       let cleanups = 0;
 
       root((dispose) => {
-        effect(() => {
+        renderEffect(() => {
           const current = version();
           if (current === 0) {
             onCleanup(() => {
@@ -334,7 +334,7 @@ describe("re-entrant dispose from cleanup", () => {
           }
           return current;
         });
-        effect(() => void memo());
+        renderEffect(() => void memo());
       });
 
       version(1);
@@ -374,7 +374,7 @@ describe("reads after dispose", () => {
     let dispose!: () => void;
     root((d) => {
       dispose = d;
-      effect(() => void doubled());
+      renderEffect(() => void doubled());
     });
     const evalsObserved = evals;
 
@@ -472,7 +472,7 @@ describe("cleanup order on dispose", () => {
       onCleanup(() => order.push("A"));
       onCleanup(() => order.push("B"));
       scope(() => onCleanup(() => order.push("C")));
-      effect(() => onCleanup(() => order.push("D")));
+      renderEffect(() => onCleanup(() => order.push("D")));
     });
     dispose();
     expect(order).toEqual(["D", "B", "A"]);
@@ -484,7 +484,7 @@ describe("cleanup order on dispose", () => {
       onCleanup(() => order.push("A"));
       onCleanup(() => order.push("B"));
       effectScope(() => onCleanup(() => order.push("C")));
-      effect(() => onCleanup(() => order.push("D")));
+      renderEffect(() => onCleanup(() => order.push("D")));
     });
     dispose();
     expect(order).toEqual(["D", "C", "B", "A"]);
@@ -498,7 +498,7 @@ describe("tabbed view ownership", () => {
 
   /** An effect whose apply step runs untracked. */
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {
-    return effect(() => {
+    return renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });

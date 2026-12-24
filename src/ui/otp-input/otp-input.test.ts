@@ -4,7 +4,7 @@ import "./index.ts";
 import type { XOtpInput } from "./otp-input.ts";
 import type { XOtpSlot } from "./otp-slot.ts";
 import type { JSX } from "@/jsx-runtime/index.ts";
-import { effect, flush, signal } from "@/signals";
+import { renderEffect, flush, signal } from "@/signals";
 
 // happy-dom has no form-associated-custom-element support (no `attachInternals`,
 // and the element isn't placed in `form.elements`). So form participation,
@@ -132,7 +132,7 @@ describe("x-otp-input", () => {
   it("fires its events whatever other effects are waiting", () => {
     const { root, input } = mount({ maxlength: "1" }, 1);
     const broken = signal(false);
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       if (broken()) throw new Error("unrelated");
     });
     const onComplete = vi.fn();
@@ -179,7 +179,7 @@ describe("x-otp-input", () => {
   it("follows a new pattern after the effect that created it ran again", () => {
     const again = signal(0);
     let root!: XOtpInput;
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       again();
       root ??= document.body.appendChild(document.createElement("x-otp-input"));
     });

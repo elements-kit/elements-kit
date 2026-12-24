@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effect, flush } from "@/signals/index.ts";
+import { renderEffect, flush } from "@/signals/index.ts";
 import { anchor_length, PositionArea } from "./anchor.ts";
 import type { PositionAreaValue } from "./anchor.ts";
 import { line } from "./area.ts";
@@ -143,7 +143,7 @@ describe("PositionArea — re-aiming the region", () => {
   it("re-runs an effect on either assignment", () => {
     const region = new PositionArea(ANCHOR, "bottom", BOUNDS);
     const seen: (number | null)[] = [];
-    effect(() => seen.push(at(region, "y")));
+    renderEffect(() => seen.push(at(region, "y")));
 
     region.area = "top";
     flush();

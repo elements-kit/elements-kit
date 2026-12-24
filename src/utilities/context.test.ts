@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { effect, effectScope, signal, flush } from "@/signals/index.ts";
+import { renderEffect, effectScope, signal, flush } from "@/signals/index.ts";
 import { getContext, setContext } from "./context.ts";
 
 afterEach(() => {
@@ -40,7 +40,7 @@ describe("context", () => {
       setContext(host, "n", value);
     });
 
-    effect(() => {
+    renderEffect(() => {
       const sig = getContext<() => number>(child, "n");
       seen(sig?.());
     });
@@ -223,7 +223,7 @@ describe("setContext inside an effect", () => {
     document.body.append(outer);
     setContext(outer, KEY, 1);
     let runs = 0;
-    effect(() => {
+    renderEffect(() => {
       if (++runs > 50) throw new Error("runaway");
       setContext(inner, KEY, (getContext<number>(inner, KEY) ?? 0) + 1);
     });
@@ -238,9 +238,9 @@ describe("setContext inside an effect", () => {
     outer.append(inner);
     document.body.append(outer);
     const v = signal("a");
-    effectScope(() => effect(() => void setContext(outer, KEY, v())));
+    effectScope(() => renderEffect(() => void setContext(outer, KEY, v())));
     const seen: unknown[] = [];
-    effect(() => seen.push(getContext(inner, KEY)));
+    renderEffect(() => seen.push(getContext(inner, KEY)));
     v("b");
     flush();
     // The removal and the new entry land in one pass: the gap is never seen.
@@ -250,7 +250,7 @@ describe("setContext inside an effect", () => {
   it("runs the effect once", () => {
     const host = document.createElement("div");
     let runs = 0;
-    effect(() => {
+    renderEffect(() => {
       runs++;
       setContext(host, "k", 1);
     });

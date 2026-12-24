@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effect, flush, resolve } from "@/signals/index.ts";
+import { renderEffect, flush, resolve } from "@/signals/index.ts";
 import { Align, fits, intersect, line, MutableArea, place } from "./area.ts";
 import type { MaybeReactiveProps } from "@/jsx-runtime/infer.ts";
 import type { Area } from "./area.ts";
@@ -139,7 +139,7 @@ describe("MutableArea", () => {
   it("is an area whose writes an effect follows", () => {
     const a = new MutableArea({ ymax: 300, yalign: 1 });
     const seen: number[] = [];
-    effect(() => void seen.push(placed(a, rect(0, 0, 10, 40)).y));
+    renderEffect(() => void seen.push(placed(a, rect(0, 0, 10, 40)).y));
     a.ymax = 200;
     flush();
     expect(seen).toEqual([260, 160]);

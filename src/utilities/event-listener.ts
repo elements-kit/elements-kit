@@ -1,4 +1,4 @@
-import { Computed, effect, onCleanup } from "../signals/index.ts";
+import { Computed, renderEffect, onCleanup } from "../signals/index.ts";
 
 /**
  * Attaches a type-safe event listener to a target, with automatic cleanup.
@@ -59,7 +59,7 @@ export function on(
   };
 
   if (typeof target !== "function") return listen(target);
-  return effect(() => {
+  return renderEffect(() => {
     const el = target();
     if (el) listen(el);
   });

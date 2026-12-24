@@ -70,7 +70,7 @@ A minimal script confirms the install works:
 import { signal, effect } from "elements-kit/signals";
 
 const count = signal(0);
-effect(() => console.log("count:", count())); // → count: 0
+effect(() => console.log("count:", count()));
 
 count(1);
 count(2);

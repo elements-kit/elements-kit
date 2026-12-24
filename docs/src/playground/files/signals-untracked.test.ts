@@ -9,6 +9,7 @@ test("reads without creating a dependency", () => {
     untracked(() => b());
     runs++;
   });
+  flush(); // first run
   expect(runs).toBe(1);
   b(10);
   flush();

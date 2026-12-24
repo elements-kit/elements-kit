@@ -4,7 +4,7 @@ import { describe, it, expect } from "vitest";
 import {
   computed,
   signal,
-  effect,
+  renderEffect,
   effectScope,
   errorBoundary,
   flush,
@@ -160,7 +160,7 @@ describe("ownership — element lifetime follows its creating scope", () => {
     const log: string[] = [];
     const tick = signal(0);
     function Child(props: { name: string }) {
-      effect(() => {
+      renderEffect(() => {
         tick();
         log.push(props.name);
       });
@@ -219,7 +219,7 @@ describe("ownership — element lifetime follows its creating scope", () => {
     const tick = signal(0);
     let seen = -1;
     function Live() {
-      effect(() => (seen = tick()));
+      renderEffect(() => (seen = tick()));
       return <p />;
     }
     function App() {
@@ -246,7 +246,7 @@ describe("ownership — an effect run owns what it creates", () => {
     const tick = signal(0);
     const built: HTMLElement[] = [];
     const stop = effectScope(() => {
-      effect(() => {
+      renderEffect(() => {
         run();
         built.push((<p>{() => tick()}</p>) as HTMLElement);
       });
@@ -371,7 +371,7 @@ describe("ownership — callbacks the DOM runs synchronously", () => {
     const target = new EventTarget();
     const log = document.createElement("div");
     const off = on(target, "ping", () => log.append(<b>{() => text()}</b>));
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       if (run() === 0) target.dispatchEvent(new Event("ping"));
     });
     flush();
@@ -419,7 +419,7 @@ describe("ownership — callbacks the DOM runs synchronously", () => {
         <For each={items} by={(n: number) => n}>
           {(item) => {
             const n = item();
-            effect(() => {
+            renderEffect(() => {
               s();
               runs.push(n);
             });
@@ -481,7 +481,7 @@ describe("ownership — reactive props", () => {
     const target = signal(one);
     const stop = withSetter("x-own-replace", target, (el: Element) => {
       on(el, "click", () => clicked.push(el.id));
-      effect(() => void seen.push(el.id + text()));
+      renderEffect(() => void seen.push(el.id + text()));
     });
     target(two);
     flush();
@@ -504,7 +504,7 @@ describe("ownership — reactive props", () => {
     const text = signal("a");
     const seen: string[] = [];
     const stop = withSetter("x-own-static", 1, () => {
-      effect(() => void seen.push(text()));
+      renderEffect(() => void seen.push(text()));
     });
     text("b");
     flush();
@@ -539,7 +539,7 @@ describe("ownership — errors", () => {
             <For each={items} by={(n: number) => n}>
               {(item) => {
                 const n = item();
-                effect(() => {
+                renderEffect(() => {
                   if (bad() === n) throw new Error(`row ${n}`);
                 });
                 return <li>{n}</li>;
@@ -549,10 +549,10 @@ describe("ownership — errors", () => {
         ),
         (error) => (error() as Error).message,
       );
-      effect(() => {
+      renderEffect(() => {
         shown = view();
       });
-      effect(() => {
+      renderEffect(() => {
         other();
         runs++;
       });
@@ -576,7 +576,7 @@ describe("ownership — components", () => {
   it("errorBoundary shows a fragment and a list again after an error", () => {
     const bad = signal(false);
     const Page = () => {
-      effect(() => {
+      renderEffect(() => {
         if (bad()) throw new Error("bad");
       });
       return (<i>page</i>) as Element;
@@ -625,7 +625,7 @@ describe("ownership — components", () => {
     let runs = 0;
     const Text = (() => {
       const twice = computed(() => n() * 2);
-      effect(() => {
+      renderEffect(() => {
         n();
         runs++;
       });

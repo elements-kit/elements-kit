@@ -1,5 +1,5 @@
 import {
-  effect,
+  renderEffect,
   onCleanup,
   runWithOwner,
   signal,
@@ -115,7 +115,7 @@ export class For<T = unknown> {
       return { start: range.firstChild!, end: range.lastChild! };
     });
     let shown: RowRange[] = [];
-    effect(() => {
+    renderEffect(() => {
       const next = rows(this.each, this.by);
       claimed?.();
       const parent = end.parentNode;

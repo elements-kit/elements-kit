@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { batch, computed, effect, effectScope, flush, signal } from "@/signals/index.ts";
+import { batch, computed, renderEffect, effectScope, flush, signal } from "@/signals/index.ts";
 import { on } from "@/utilities/event-listener.ts";
 import { ElementBox, MutableArea, OverlayBox, PositionArea, PositionTry, place } from "./index.ts";
 
@@ -47,7 +47,7 @@ function setup(
   stop = effectScope(() => {
     overlay = new OverlayBox(menu);
     const area = new PositionArea(new ElementBox(trigger), "block-end");
-    effect(() => place(overlay, area));
+    renderEffect(() => place(overlay, area));
   });
   return { trigger, menu, measure, overlay };
 }
@@ -76,7 +76,7 @@ describe("place: a closed overlay", () => {
     const { trigger, menu } = setup("popover", { glide: true });
     const shown = signal(false);
     const off = on(trigger, "click", () => menu.showPopover());
-    const end = effect(() => {
+    const end = renderEffect(() => {
       if (!shown()) return;
       if (from === "effect") menu.showPopover();
       else trigger.click();
@@ -96,14 +96,14 @@ describe("place: a closed overlay", () => {
     const area = new MutableArea({ xmin: 400, xmax: 400, ymin: 300, ymax: 300, xalign: 0, yalign: 0 });
     stop = effectScope(() => {
       const box = new OverlayBox(overlay.element);
-      effect(() => place(box, area));
+      renderEffect(() => place(box, area));
     });
     menu.showPopover();
     await frame();
     menu.hidePopover();
     await new Promise((r) => setTimeout(r, 400)); // the exit animation
 
-    effect(() => {
+    renderEffect(() => {
       area.xalign = 1;
       menu.showPopover();
     })();
@@ -182,7 +182,7 @@ describe("place: a box that opens", () => {
   function follow(el: HTMLElement, anchor: HTMLElement) {
     const overlay = new OverlayBox(el);
     const area = new PositionArea(new ElementBox(anchor), "block-end");
-    effect(() => place(overlay, area));
+    renderEffect(() => place(overlay, area));
     return overlay;
   }
 
@@ -194,7 +194,7 @@ describe("place: a box that opens", () => {
       return button.click();
     }
     const shown = signal(false);
-    effect(() => {
+    renderEffect(() => {
       if (shown()) open();
     });
     shown(true);
@@ -271,7 +271,7 @@ describe("place: a box that opens", () => {
     const { trigger, menu } = menuFor("showPopover");
     await frame();
     const broken = signal(false);
-    const end = effect(() => {
+    const end = renderEffect(() => {
       if (broken()) throw new Error("broken");
     });
     broken(true);
@@ -288,7 +288,7 @@ describe("place: a box that opens", () => {
     const { menu, overlay } = menuFor("showPopover");
     await frame();
     let runs = 0;
-    const end = effect(() => {
+    const end = renderEffect(() => {
       runs++;
       menu.showPopover();
     });
@@ -303,7 +303,7 @@ describe("place: a box that opens", () => {
   it("holds still once the effect that placed it ends", async () => {
     const { menu, overlay } = menuFor("showPopover", "<style>.x-overlay { transition: none !important; }</style>");
     const area = new MutableArea({ xmin: 40, ymin: 50, xalign: 0, yalign: 0 });
-    const end = effect(() => place(overlay, area));
+    const end = renderEffect(() => place(overlay, area));
     menu.showPopover();
     await frame();
     end();
@@ -477,7 +477,7 @@ describe("place: nothing old when it opens", () => {
         what === "PositionTry"
           ? new PositionTry(overlay, [below, new PositionArea(anchor, "top span-right")])
           : below;
-      effect(() => place(overlay, area));
+      renderEffect(() => place(overlay, area));
     });
     await frame();
     if (what !== "PositionTry") {

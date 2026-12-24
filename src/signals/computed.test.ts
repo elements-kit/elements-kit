@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   computed,
-  effect,
+  renderEffect,
   effectScope,
   flush,
   onCleanup,
@@ -33,10 +33,10 @@ describe("a computed's cleanup stops its last subscriber", () => {
       return 0;
     });
     const c = computed(() => (a() ? b() : d()));
-    effect(() => {
+    renderEffect(() => {
       if (go()) seen.push(c());
     });
-    stop = effect(() => void c());
+    stop = renderEffect(() => void c());
     go(true);
     a(1);
     flush();
@@ -59,7 +59,7 @@ describe("a cleanup stops the last reader of a computed during its check", () =>
       return 0;
     });
     const c = computed(() => inner() + b());
-    return { a, b, c, read: () => (stop = effect(() => void c())) };
+    return { a, b, c, read: () => (stop = renderEffect(() => void c())) };
   }
 
   it("a plain read gives the new value", () => {
@@ -74,7 +74,7 @@ describe("a cleanup stops the last reader of a computed during its check", () =>
     const { a, b, c, read } = setup();
     const go = signal(false);
     const seen: number[] = [];
-    effect(() => {
+    renderEffect(() => {
       if (go()) seen.push(c());
     });
     read();
@@ -93,7 +93,7 @@ describe("a cleanup stops the last reader of a computed during its check", () =>
 describe("computed basics", () => {
   /** An effect whose apply step runs untracked. */
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {
-    return effect(() => {
+    return renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });
@@ -299,7 +299,7 @@ describe("computed propagation", () => {
 
   function memo<T>(fn: () => T): () => T {
     const c = computed(fn);
-    effect(() => {
+    renderEffect(() => {
       c();
     });
     return c;
@@ -694,7 +694,7 @@ describe("dormant computed chains", () => {
   // After dispose, nothing in the scope runs again.
 
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {
-    return effect(() => {
+    return renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });
@@ -806,7 +806,7 @@ describe("computed that writes its own dep", () => {
     const second = computed(() => (x(), bump(y), 0));
     const first = computed(() => (id(), bump(x), 0));
     const seen: number[] = [];
-    effect(() => {
+    renderEffect(() => {
       seen.push(last());
       second();
       first();
@@ -826,7 +826,7 @@ describe("computed that writes its own dep", () => {
     const y = signal(0);
     const a = computed(() => (x(), go() && y(untracked(y) + 1), 0));
     const b = computed(() => (y(), go() && x(untracked(x) + 1), 0));
-    effect(() => {
+    renderEffect(() => {
       a();
       b();
     });
@@ -872,7 +872,7 @@ describe("a computed disposing its own scope mid-evaluation", () => {
 
   /** An effect whose apply step runs untracked. */
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {
-    return effect(() => {
+    return renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });
@@ -914,7 +914,7 @@ describe("a computed disposing its own scope mid-evaluation", () => {
     const seen: number[] = [];
     let computes = 0;
     root((dispose) => {
-      effect(() => {
+      renderEffect(() => {
         computes++;
         if (n() === 1) dispose();
         // read after dispose: must not re-link the dead effect
@@ -994,7 +994,7 @@ describe("children recreated on each evaluation", () => {
   // A computed creating an effect, then a lazy computed, per evaluation.
 
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {
-    return effect(() => {
+    return renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });
@@ -1066,7 +1066,7 @@ describe("child computed recreated on each evaluation", () => {
   // `condition` coerces to boolean to cut off unchanged values.
 
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {
-    return effect(() => {
+    return renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });
@@ -1116,7 +1116,7 @@ describe("child computed recreated on each evaluation", () => {
 
 describe("owner that recreates a child", () => {
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {
-    return effect(() => {
+    return renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });
@@ -1271,13 +1271,13 @@ describe("computeds created inside untracked", () => {
     let memo!: () => number;
     const log: number[] = [];
     const stop = effectScope(() => {
-      effect(() => {
+      renderEffect(() => {
         untracked(() => {
           memo = computed(() => g() * 10);
           memo();
         });
       });
-      effect(() => log.push(memo()));
+      renderEffect(() => log.push(memo()));
     });
     g(2);
     flush();
@@ -1303,7 +1303,7 @@ describe("plain writes and computed reads", () => {
     const m = computed(() => count() * 2);
     const effectLog: number[] = [];
     const stop = effectScope(() => {
-      effect(() => {
+      renderEffect(() => {
         const v = m();
         untracked(() => effectLog.push(v));
       });

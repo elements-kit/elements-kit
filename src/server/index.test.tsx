@@ -4,7 +4,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { jsx } from "../jsx-runtime";
 import { renderToString } from "./index";
-import { effect, signal } from "../signals";
+import { renderEffect, signal } from "../signals";
 import type { Props } from "../jsx-runtime/infer";
 import { For } from "../for";
 
@@ -148,14 +148,14 @@ describe("renderToString — reactivity snapshot semantics", () => {
   it("does not run effects during server render and restores them after", async () => {
     const spy = vi.fn();
     const Comp = () => {
-      effect(spy);
+      renderEffect(spy);
       return <p>x</p>;
     };
     await renderToString(() => <Comp />);
     expect(spy).not.toHaveBeenCalled();
 
     const after = vi.fn();
-    const stop = effect(after);
+    const stop = renderEffect(after);
     stop();
     expect(after).toHaveBeenCalledTimes(1);
   });

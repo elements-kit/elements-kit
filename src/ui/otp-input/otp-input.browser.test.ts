@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { effect, flush, signal } from "@/signals/index.ts";
+import { renderEffect, flush, signal } from "@/signals/index.ts";
 import "./otp-input.ts";
 import type { XOtpInput } from "./otp-input.ts";
 
@@ -57,7 +57,7 @@ describe("x-otp-input: the form right after a write", () => {
     const { otp, code } = setup();
     const sms = signal("");
     const seen: unknown[] = [];
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       otp.value = sms();
       seen.push(code());
     });

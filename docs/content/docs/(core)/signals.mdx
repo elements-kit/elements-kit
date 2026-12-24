@@ -136,7 +136,7 @@ A `computed` is read-only — you can only call it with no arguments.
 
 ## effect
 
-An `effect` runs a side effect whenever its signal dependencies change. It runs **immediately** on creation to collect dependencies. After that, a change queues it, and queued effects run together on a microtask. Returns a stop function.
+An `effect` runs a side effect whenever its signal dependencies change. It is queued when you create it and again on each change, and queued effects run together on a microtask, once the DOM is updated. Returns a stop function.
 
 ```ts magic-move
 import { signal, effect } from "elements-kit/signals";
@@ -147,9 +147,9 @@ import { signal, effect } from "elements-kit/signals";
 
 const count = signal(0);
 
-// Runs immediately, then again whenever count changes
+// Runs on the next microtask, then again whenever count changes
 const stop = effect(() => {
-  console.log("count:", count()); // count: 0
+  console.log("count:", count()); // → count: 0
 });
 ---
 import { signal, effect } from "elements-kit/signals";
@@ -157,7 +157,7 @@ import { signal, effect } from "elements-kit/signals";
 const count = signal(0);
 
 const stop = effect(() => {
-  console.log("count:", count()); // count: 0
+  console.log("count:", count());
 });
 
 count(1);
@@ -169,7 +169,7 @@ import { signal, effect, flush } from "elements-kit/signals";
 const count = signal(0);
 
 const stop = effect(() => {
-  console.log("count:", count()); // count: 0
+  console.log("count:", count());
 });
 
 count(1);
@@ -232,32 +232,38 @@ effect(() => console.log(name()));
 
 <Playground example="signals-effect.test" />
 
-## postEffect
+## renderEffect
 
-An `effect` that runs after the DOM is updated. It works the same way, but on every flush all effects run before any `postEffect`. A `postEffect` can then measure or focus what they changed, whichever was created first.
+For the few cases where an [`effect`](#effect) runs too late. It runs right away when you create it. After that it runs with the page's own updates, before every `effect`.
 
 ```ts
-import { signal, effect, postEffect } from "elements-kit/signals";
+import { signal, effect, renderEffect } from "elements-kit/signals";
 
 const open = signal(false);
 const panel = document.querySelector<HTMLElement>("#panel")!;
 
-postEffect(() => {
+effect(() => {
   if (open()) panel.focus(); // the panel is already shown
 });
 
-effect(() => {
+renderEffect(() => {
   panel.hidden = !open();
 });
 
 open(true);
 ```
 
-JSX bindings are effects. Write to the DOM in `effect`; measure and focus in `postEffect`.
+| | `effect` | `renderEffect` |
+|---|---|---|
+| First run | On the next microtask, after the page is updated | Right away |
+| Later runs | After every `renderEffect` | With the page's own updates |
+| Use it for | Almost everything | Code that must run at once, or before the other effects |
 
-Prefer not to write signals in a `postEffect`. The ones waiting run together, so the next one reads the new value while the DOM still shows the old one, and does not run again. Use a `computed` or an `effect` for the write, or measure in [`onFlush`](#onflush), which runs after everything has settled.
+Use `effect` by default. JSX uses `renderEffect` to update the page for you, so you rarely need it yourself.
 
-The first run differs too. An `effect` runs as soon as it is created. A `postEffect` waits for the flush, so inside a component it sees the element filled and, if you mount it in the same tick, in the document. Call `flush()` when the next line needs its result.
+Prefer not to write signals in an `effect`. The ones waiting run together, so the next one reads the new value while the DOM still shows the old one, and does not run again. Use a `computed` or a `renderEffect` for the write, or measure in [`onFlush`](#onflush), which runs after everything has settled.
+
+Inside a component, the first run of an `effect` sees the element filled and, if you mount it in the same tick, in the document. Call `flush()` when the next line needs its result.
 
 ## effectScope
 
@@ -363,7 +369,7 @@ const x = signal(1);
 const y = signal(2);
 
 effect(() => console.log(x(), y()));
-// → 1 2  (initial run)
+flush(); // → 1 2  (first run)
 
 batch(() => {
   x(10);
@@ -499,9 +505,9 @@ trigger(user);
 
 ## Errors
 
-An `effect` that throws on its first run is stopped, and the error throws from `effect()`. On a later run, and on every run of a `postEffect`, the error comes out of the pass that ran it — from `flush()` if you called it, otherwise as an uncaught error. A write never throws.
+A `renderEffect` that throws on its first run is stopped, and the error throws from `renderEffect()`. On a later run, and on every run of an `effect`, the error comes out of the pass that ran it — from `flush()` if you called it, otherwise as an uncaught error. A write never throws.
 
-An error nothing catches ends that pass. The effects still waiting are skipped, and each runs again on its next change. A `postEffect` still waiting for its first run gets it in the next pass. Writes are kept.
+An error nothing catches ends that pass. The effects still waiting are skipped, and each runs again on its next change. An `effect` still waiting for its first run gets it in the next pass. Writes are kept.
 
 ```ts
 import { signal, effect, flush } from "elements-kit/signals";
@@ -512,6 +518,7 @@ effect(() => {
   if (step() === 1) throw new Error("bad step");
 });
 effect(() => console.log("step", step()));
+flush(); // → step 0
 
 step(1);
 try {
@@ -527,7 +534,7 @@ flush(); // both run again
 `errorBoundary(fn, fallback)` keeps an error local. It returns an accessor for what `fn` returns, or for what `fallback` returns while anything created in `fn` is failing. Nothing is thrown and every other effect keeps running.
 
 ```ts
-import { signal, effect, errorBoundary } from "elements-kit/signals";
+import { signal, effect, errorBoundary, flush } from "elements-kit/signals";
 
 const step = signal(0);
 
@@ -541,7 +548,8 @@ const view = errorBoundary(
   (error, reset) => `failed: ${(error() as Error).message}`,
 );
 
-effect(() => console.log(view())); // ready
+effect(() => console.log(view()));
+flush(); // → ready
 step(1); // on the next microtask → failed: bad step
 ```
 

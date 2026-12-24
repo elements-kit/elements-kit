@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   batch,
-  effect,
+  renderEffect,
   effectScope,
   flush,
   onCleanup,
@@ -25,7 +25,7 @@ describe("Async", () => {
   it("is reactive as a computed signal (effect)", async () => {
     const op = asyncOp((x: number) => Promise.resolve(x * 2));
     const values: (number | undefined)[] = [];
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       values.push(op());
     });
     op.run(2);
@@ -145,7 +145,7 @@ describe("Async", () => {
   it("is reactive — effect reruns when state transitions to fulfilled", async () => {
     const op = asyncOp(() => Promise.resolve(10));
     const snapshots: Array<string> = [];
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       snapshots.push(op.state);
     });
     op.start();
@@ -158,7 +158,7 @@ describe("Async", () => {
   it("is reactive — effect sees value after fulfillment", async () => {
     const op = asyncOp(() => Promise.resolve(99));
     const values: Array<number | undefined> = [];
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       values.push(op.value as number | undefined);
     });
     op.start();
@@ -171,7 +171,7 @@ describe("Async", () => {
     const err = new Error("x");
     const op = asyncOp(() => Promise.reject(err));
     const reasons: unknown[] = [];
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       reasons.push(op.reason);
     });
     op.start();
@@ -280,7 +280,7 @@ describe("Async", () => {
   it("reset() is reactive — dependents see the cleared result", async () => {
     const op = asyncOp((x: number) => Promise.resolve(x * 2));
     const values: (number | undefined)[] = [];
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       values.push(op());
     });
     op.run(2);
@@ -408,7 +408,7 @@ describe("Async", () => {
   it("state and value update atomically — no inconsistent intermediate state", async () => {
     const op = asyncOp(() => Promise.resolve(7));
     const snapshots: Array<{ state: string; value: number | undefined }> = [];
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       snapshots.push({ state: op.state, value: op.value as number | undefined });
     });
     op.start();
@@ -512,7 +512,7 @@ describe("Async: restart-when-idle effect + reset()", () => {
 
   function keepAlive<T>(q: Async<undefined, T>, how: "start" | "run" = "start") {
     const log = { starts: 0, states: [] as string[] };
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       const state = q.state;
       log.states.push(state);
       if (state !== "idle") return;
@@ -672,7 +672,7 @@ describe("Async: restart-when-idle effect + reset()", () => {
   it("start() called tracked (no untracked) from the effect restarts after reset()", async () => {
     let starts = 0;
     const q = asyncOp(async () => undefined);
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       if (q.state !== "idle") return;
       starts++;
       q.start();
@@ -710,7 +710,7 @@ describe("Async: restart-when-idle effect + reset()", () => {
   it("start() inside batch() within the effect, then reset()", async () => {
     let starts = 0;
     const q = asyncOp(async () => undefined);
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       if (q.state !== "idle") return;
       untracked(() => {
         starts++;
@@ -731,7 +731,7 @@ describe("Async: restart-when-idle effect + reset()", () => {
   it("an unrelated observer of state sees the reset and the restart once each", async () => {
     const q = asyncOp(async () => undefined);
     const seen: string[] = [];
-    const watch = effect(() => {
+    const watch = renderEffect(() => {
       seen.push(q.state);
     });
     const { log, stop } = keepAlive(q);
@@ -811,7 +811,7 @@ describe("Async: run() belongs to the scope that created the op", () => {
 
   it("goes on when the effect that ran it re-runs from the op's own state", () => {
     const { log, op } = pendingOp();
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       if (op.state === "idle") untracked(() => op.run(1));
     });
     flush();
@@ -824,7 +824,7 @@ describe("Async: run() belongs to the scope that created the op", () => {
   it("is replaced when an effect runs it again", () => {
     const { log, op } = pendingOp();
     const id = signal(1);
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       op.run(id());
     });
     id(2);
@@ -837,7 +837,7 @@ describe("Async: run() belongs to the scope that created the op", () => {
   it("goes on when the effect re-runs without running it", () => {
     const { log, op } = pendingOp();
     const id = signal(1);
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       if (id()) op.run(id());
     });
     id(0);

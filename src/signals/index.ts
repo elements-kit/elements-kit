@@ -51,7 +51,7 @@ export function isComputed(fn: unknown): boolean {
   return branded(fn, COMPUTED);
 }
 
-/** `true` if `fn` is a stop function returned by {@link effect} or {@link postEffect}. */
+/** `true` if `fn` is a stop function returned by {@link renderEffect} or {@link effect}. */
 export function isEffect(fn: unknown): boolean {
   return branded(fn, EFFECT);
 }
@@ -82,11 +82,12 @@ const inertStop = (): void => {};
 
 /**
  * Runs `fn` now and again when a source it read changes; returns a stop function.
- * Later runs come before every {@link postEffect}: write to the DOM here.
+ * Later runs come with the page's own updates, before every {@link effect}.
+ * For what can't wait for an `effect`; JSX updates the DOM with it.
  * A function returned by `fn` is a cleanup, like one passed to {@link onCleanup}.
  * During a server render it does not run and returns a no-op stop.
  */
-export function effect(fn: () => void): () => void {
+export function renderEffect(fn: () => void): () => void {
   if (effectsInert()) return inertStop;
   const stop = runEffect(fn);
   Object.defineProperty(stop, EFFECT, brand);
@@ -94,10 +95,10 @@ export function effect(fn: () => void): () => void {
 }
 
 /**
- * Like {@link effect}, but every run, the first one too, waits for the flush and
- * comes after every `effect`: for reading an up-to-date DOM.
+ * Like {@link renderEffect}, but every run, the first one too, waits for the flush and
+ * comes after every `renderEffect`: the DOM is up to date. The one to use by default.
  */
-export function postEffect(fn: () => void): () => void {
+export function effect(fn: () => void): () => void {
   if (effectsInert()) return inertStop;
   const stop = runEffect(fn, POST);
   Object.defineProperty(stop, EFFECT, brand);

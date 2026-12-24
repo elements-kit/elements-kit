@@ -1,4 +1,4 @@
-import { computed, effect, effectScope, reactive } from "@/signals";
+import { computed, renderEffect, effectScope, reactive } from "@/signals";
 import type { MaybeReactiveProps } from "@/jsx-runtime/infer.ts";
 import type { Position } from "./box.ts";
 
@@ -142,7 +142,7 @@ export function place(box: MaybeReactiveProps<Position>, area: Area): () => void
     // Only the axes it sets now; one it loses later stays where it was then.
     let at!: ReturnType<typeof line>;
     // Stopped at once, so nothing it read stays measured.
-    effect(() => void (at = line(area)))();
+    renderEffect(() => void (at = line(area)))();
     const { x, y } = at;
     if (x !== null) box.x = computed(() => line(area).x ?? x);
     if (y !== null) box.y = computed(() => line(area).y ?? y);

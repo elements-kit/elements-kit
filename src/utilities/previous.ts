@@ -1,4 +1,4 @@
-import { type Computed, computed, effect, untracked } from "../signals/index.ts";
+import { type Computed, computed, renderEffect, untracked } from "../signals/index.ts";
 
 /**
  * Returns a `Computed` that always holds the *previous* value of `source`.
@@ -35,6 +35,6 @@ export function createPrevious<T>(
     return previous;
   });
   // Follows every change, even when nobody reads it.
-  effect(() => void prev());
+  renderEffect(() => void prev());
   return prev;
 }

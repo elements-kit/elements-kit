@@ -8,6 +8,7 @@ test("groups effects under one lifetime", () => {
     effect(() => seen.push(`a:${a()}`));
     effect(() => seen.push(`b:${b()}`));
   });
+  flush(); // first runs
   a(1);
   b(1);
   flush();
@@ -29,6 +30,7 @@ test("stop disposes every effect in the scope", () => {
       bRuns++;
     });
   });
+  flush(); // first runs
   stop();
   a(1);
   a(2);

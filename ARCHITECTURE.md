@@ -17,7 +17,7 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 | Subpath | Exports | Stability |
 |---------|---------|-----------|
 | `elements-kit/for` | `For` — reactive keyed-list renderer | stable |
-| `elements-kit/signals` | Factories: `signal`, `computed`, `effect`, `postEffect`, `effectScope`, `reactive`, `@reactive`. Helpers: `batch`, `flush`, `onFlush`, `untracked`, `trigger`, `onCleanup`, `resolve`. Errors: `errorBoundary`. Ownership: `getOwner`, `runWithOwner`, type `OwnerNode`. Predicates: `isSignal`, `isComputed`, `isEffect`, `isEffectScope`, `isReactive`. Brand symbols `SIGNAL` / `COMPUTED` / `EFFECT` / `EFFECT_SCOPE` — type-narrowing markers, not debug variants, no logging. Types: `Signal<T>`, `Computed<T>`, `MaybeReactive<T>`. | stable |
+| `elements-kit/signals` | Factories: `signal`, `computed`, `effect`, `renderEffect`, `effectScope`, `reactive`, `@reactive`. Helpers: `batch`, `flush`, `onFlush`, `untracked`, `trigger`, `onCleanup`, `resolve`. Errors: `errorBoundary`. Ownership: `getOwner`, `runWithOwner`, type `OwnerNode`. Predicates: `isSignal`, `isComputed`, `isEffect`, `isEffectScope`, `isReactive`. Brand symbols `SIGNAL` / `COMPUTED` / `EFFECT` / `EFFECT_SCOPE` — type-narrowing markers, not debug variants, no logging. Types: `Signal<T>`, `Computed<T>`, `MaybeReactive<T>`. | stable |
 | `elements-kit/attributes` | `@attributes`, `ATTRIBUTES`, `dispatchAttrChange`, `observedAttributes`; types `Attributes<T>`, `AttrChangeHandler<T>` | stable |
 | `elements-kit/custom-elements` | `defineElement` — strict registration with typed JSX via `CustomElementRegistry` augmentation; types `CustomElementRegistry`, `PublicPropKeys`, and the raw framework-agnostic extractors `PropertiesOf` / `AttributesOf` / `EventsOf`. | stable |
 | `elements-kit/slot` | `Slot` class, `@slot()` decorator, `SlotContent` type | stable |
@@ -33,8 +33,8 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 
 - **`signal<T>(value)`** — callable reader/writer. Reads inside reactive context subscribe. A write takes effect at once: the next read of the signal or of a computed over it sees the new value. Effects that read it are queued.
 - **`computed<T>(fn)`** — lazy, memoized. Recomputes on read only when a tracked dependency has changed. Disposes internal subscriptions when it has no subscribers. Owned by the effect, scope or computed that creates it: once that owner is disposed or re-runs, it keeps its last value and stops updating.
-- **`effect(fn)`** — eager. Runs immediately to collect deps; later runs are queued and happen on a microtask, once per effect however many writes came before. Returns stop function. A function `fn` returns is registered as a cleanup, as with `onCleanup`; any other value is ignored.
-- **`postEffect(fn)`** — an `effect` for reading the DOM: in a flush it runs after every `effect`, so it measures and focuses an up-to-date DOM. JSX bindings, `For` and hydration are plain effects. Its first run waits for the flush too, so it sees the element filled and, if mounted in the same tick, in the document.
+- **`renderEffect(fn)`** — what the library writes the DOM with; for code that can't wait for an `effect`. Runs immediately to collect deps; later runs are queued and happen on a microtask, once per effect however many writes came before. Returns stop function. A function `fn` returns is registered as a cleanup, as with `onCleanup`; any other value is ignored.
+- **`effect(fn)`** — the one to use by default. In a flush it runs after every `renderEffect`, so it measures and focuses an up-to-date DOM. JSX bindings, `For` and hydration are render effects. Its first run waits for the flush too, so it sees the element filled and, if mounted in the same tick, in the document.
 - **`effectScope(fn)`** — groups nested effects; stop function disposes all. Not a tracking context: reads in `fn` subscribe nothing, including an enclosing effect.
 - **`batch(fn)`** — deprecated: write directly, before any `flush()`. Holds queued effects until `fn` returns, also across a `flush()` called inside. Queued effects still run on the microtask, not when the batch ends.
 - **`flush()`** — runs queued effects now. No-op while a flush, a batch, an effect, a computed or a cleanup is running: the effects then run on the microtask. Call it before reading DOM or state that an effect produces from a write on the previous line.
@@ -53,8 +53,8 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 
 **Error handling**:
 
-- An `effect` that throws on its first run is stopped, and the error throws from `effect()`. On a later run, and on every run of a `postEffect`, the error is thrown from the flush: from `flush()` if you called it, otherwise as an uncaught error on the microtask. The write itself never throws.
-- An error that no `errorBoundary` takes ends that flush. Effects still waiting are skipped, and each runs again on its next change. A `postEffect` still owed its first run gets it in the next flush. Writes are kept.
+- A `renderEffect` that throws on its first run is stopped, and the error throws from `renderEffect()`. On a later run, and on every run of an `effect`, the error is thrown from the flush: from `flush()` if you called it, otherwise as an uncaught error on the microtask. The write itself never throws.
+- An error that no `errorBoundary` takes ends that flush. Effects still waiting are skipped, and each runs again on its next change. An `effect` still owed its first run gets it in the next flush. Writes are kept.
 - Inside an `errorBoundary` an effect's or computed's error goes to its fallback instead: it is not thrown and every other effect keeps running.
 - A computed that throws rethrows the same error on every read until a dependency changes. If it loses its last subscriber, the next read computes again.
 - A throwing cleanup does not block sibling cleanups — each `onCleanup` callback runs. The first error is thrown after the rest have run, also inside an `errorBoundary`; later ones are uncaught errors.
@@ -66,8 +66,8 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 - Several writes before a flush run each effect once, with the latest values.
 - An effect that writes a dep it read (directly, or via a child effect or computed) is queued again if that dep changed, and runs later in the same flush. It repeats until its deps settle. A body that throws isn't queued again.
 - A flush that has gone over its queues 100,000 times never settles. It throws `An effect keeps changing what it reads` and ends like any uncaught error, but effects still owed a first run wait for the next write or `flush()`. A boundary does not take this one.
-- A flush repeats two steps until nothing is queued: all effects, including those they queue; then the post effects waiting at that point. What those queue belongs to the next round, so a post effect can read a signal another one just wrote before the DOM shows it.
-- Nested effects flush outer-first. So a `postEffect` holding a queued effect runs along with the effects. Disposal order: §6.
+- A flush repeats two steps until nothing is queued: all render effects, including those they queue; then the effects waiting at that point. What those queue belongs to the next round, so an effect can read a signal another one just wrote before the DOM shows it.
+- Nested effects flush outer-first. So an `effect` holding a queued `renderEffect` runs along with the render effects. Disposal order: §6.
 
 **Performance guarantees**:
 
@@ -197,8 +197,8 @@ Canonical definitions in §3. Quick references:
 
 - **Signal** — callable reactive container; reads subscribe, writes notify.
 - **Computed** — callable read-only, lazy + cached derivation.
-- **Effect** — eager tracking side effect; re-runs on change.
-- **Post effect** — effect for reading the DOM; runs after every other effect.
+- **Effect** — tracking side effect; runs once the DOM is updated, and again on change. Also the general word for both kinds.
+- **Render effect** — effect that updates the DOM; first run right away, later runs before every plain effect.
 - **Effect scope** — group disposer; lifetime parent for nested effects and `onCleanup`.
 - **Owner** — the effect, effect scope or computed that was running when something was created; disposing it disposes what it owns.
 - **Flush** — one pass that runs every queued effect; scheduled on a microtask by a write.
@@ -214,7 +214,7 @@ Canonical definitions in §3. Quick references:
 
 Two subpaths: `elements-kit/server` ([src/server/](src/server/)) and `elements-kit/hydrate` ([src/hydrate/](src/hydrate/)). No compiler — the same runtime JSX drives three renderers, dispatched through a single check in `createElement` ([src/jsx-runtime/renderer.ts](src/jsx-runtime/renderer.ts)): default DOM, server string emission, hydrate claim mode. Server code never reaches client bundles; each subpath tree-shakes independently.
 
-**Server render is a one-shot snapshot.** `renderToStream(() => <App/>)` / `renderToString(() => <App/>)` take a **thunk** (JSX evaluates eagerly — the renderer must install first). Signal/computed reads unwrap once via `untracked`; **effects do not run** (`effect()`, `postEffect()` and `onFlush()` are inert during server render); `on:` handlers and `ref` are skipped; `innerHTML` throws. Runs in any JS runtime — Node, edge/Workers — no DOM, no shims.
+**Server render is a one-shot snapshot.** `renderToStream(() => <App/>)` / `renderToString(() => <App/>)` take a **thunk** (JSX evaluates eagerly — the renderer must install first). Signal/computed reads unwrap once via `untracked`; **effects do not run** (`effect()`, `renderEffect()` and `onFlush()` are inert during server render); `on:` handlers and `ref` are skipped; `innerHTML` throws. Runs in any JS runtime — Node, edge/Workers — no DOM, no shims.
 
 **Streaming is in-order.** HTML preceding an async insertion point (`promise` / `async` reactive values as children) flushes immediately; the stream awaits the value, emits it, continues. Resolved values serialize into `<script type="application/json" id="ek-data">` (render-order ids) at stream end. Rejections abort the stream — no swallowing.
 

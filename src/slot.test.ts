@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { Slot } from "./slot";
 import { resolveNode } from "./jsx-runtime/children";
 import { createElement } from "./jsx-runtime/element";
-import { effect, effectScope, flush, signal } from "./signals";
+import { renderEffect, effectScope, flush, signal } from "./signals";
 
 // ---------------------------------------------------------------------------
 // Slot — direct API tests
@@ -214,7 +214,7 @@ describe("Slot — replaced content keeps running", () => {
     const s = new Slot();
     document.body.append(s.get());
     const el = document.createElement("x-slot-conn");
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       again();
       if (!el.isConnected) s.set(el);
     });
@@ -240,7 +240,7 @@ describe("Slot — replaced content keeps running", () => {
     document.body.append(host);
     host.append(s.get(document.createElement("x-slot-gone")));
     let runs = 0;
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       runs++;
       s.set("text");
     });

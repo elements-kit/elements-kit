@@ -73,7 +73,7 @@ let activeOwner: OwnerNode | undefined;
 
 const EFFECT = 0;
 export const POST = 1;
-// Effects waiting to run, by type: post effects go last.
+// Effects waiting to run, by type: EFFECT is the public `renderEffect`, POST is `effect` and goes last.
 const queues: [EffectNode[], EffectNode[]] = [[], []];
 // Watches the current write reached.
 const reached: WatchNode[] = [];

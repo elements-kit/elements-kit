@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   batch,
   computed,
-  effect,
+  renderEffect,
   effectScope,
   flush,
   onCleanup,
@@ -23,7 +23,7 @@ afterEach(() => {
 describe("flush and batch", () => {
   // applyEffect(compute, apply): an effect whose apply step runs untracked.
   const applyEffect = <T>(compute: () => T, apply: (v: T) => void) =>
-    effect(() => {
+    renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });
@@ -136,7 +136,7 @@ describe("graph propagation", () => {
 
   /** Keep computeds live. */
   const observe = (...cs: (() => unknown)[]) =>
-    effect(() => {
+    renderEffect(() => {
       for (const c of cs) c();
     });
 
@@ -345,9 +345,9 @@ describe("mounting many rows", () => {
       batch(() => {
         for (let i = 0; i < N; i++) {
           const visible = computed(() => i * 10 < viewport());
-          effect(() => void visible());
+          renderEffect(() => void visible());
           const el = signal<object | null>(null);
-          effect(() => void el());
+          renderEffect(() => void el());
           el({ i });
         }
       });
@@ -383,9 +383,9 @@ describe("mounting many rows", () => {
       const label = computed(() => `n=${doubled()}`);
       batch(() => {
         for (const i of [1, 2, 3]) {
-          effect(() => void gate());
+          renderEffect(() => void gate());
           n(i + 10);
-          effect(() => {
+          renderEffect(() => {
             seen.push(label());
           });
         }
@@ -417,7 +417,7 @@ describe("propagation isolation", () => {
           leafRuns[i]++;
           return parity();
         });
-        effect(() => void leaf());
+        renderEffect(() => void leaf());
       }
     });
 
@@ -446,7 +446,7 @@ describe("propagation isolation", () => {
         joinRuns++;
         return left() + right();
       });
-      effect(() => void join());
+      renderEffect(() => void join());
     });
     expect(joinRuns).toBe(1);
     batch(() => source(1));
@@ -458,7 +458,7 @@ describe("propagation isolation", () => {
 
 describe("untracked", () => {
   const applyEffect = <T>(compute: () => T, apply: (v: T) => void) =>
-    effect(() => {
+    renderEffect(() => {
       const v = compute();
       untracked(() => apply(v));
     });
@@ -585,7 +585,7 @@ describe("untracked reads and tracking", () => {
     const seen: number[] = [];
     const dispose = effectScope(() => {
       untracked(() => {
-        effect(() => void seen.push(x()));
+        renderEffect(() => void seen.push(x()));
       });
     });
     x(11);
@@ -597,7 +597,7 @@ describe("untracked reads and tracking", () => {
   it("reads in nested untracked inside an effect don't subscribe", () => {
     const x = signal(10);
     let runs = 0;
-    const dispose = effect(() => {
+    const dispose = renderEffect(() => {
       runs++;
       untracked(() => {
         untracked(() => x());
@@ -614,7 +614,7 @@ describe("untracked reads and tracking", () => {
     const x = signal(10);
     const y = signal(0);
     let runs = 0;
-    const dispose = effect(() => {
+    const dispose = renderEffect(() => {
       runs++;
       untracked(() => untracked(() => x()));
       y(); // tracked again

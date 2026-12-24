@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   batch,
   computed,
-  effect,
+  renderEffect,
   effectScope,
   errorBoundary,
   flush,
@@ -38,15 +38,15 @@ describe("errorBoundary", () => {
     const other = signal(0);
     let runs = 0;
     const view = errorBoundary(() => {
-      effect(() => {
+      renderEffect(() => {
         if (step() === 1) throw new Error("bad step");
       });
       return "ready";
     }, message);
     const seen: unknown[] = [];
     const stop = effectScope(() => {
-      effect(() => void seen.push(view()));
-      effect(() => {
+      renderEffect(() => void seen.push(view()));
+      renderEffect(() => {
         other();
         runs++;
       });
@@ -76,7 +76,7 @@ describe("errorBoundary", () => {
       },
     );
     const seen: unknown[] = [];
-    const stop = effect(() => void seen.push(view()));
+    const stop = renderEffect(() => void seen.push(view()));
     broken = false;
     retry();
     flush();
@@ -89,7 +89,7 @@ describe("errorBoundary", () => {
     const outer = errorBoundary(
       () =>
         errorBoundary(() => {
-          effect(() => {
+          renderEffect(() => {
             if (bad()) throw new Error("boom");
           });
           return "fine";
@@ -97,7 +97,7 @@ describe("errorBoundary", () => {
       () => "outer",
     );
     let shown: unknown;
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       const inner = outer();
       shown = typeof inner === "function" ? inner() : inner;
     });
@@ -116,24 +116,24 @@ describe("uncaught errors", () => {
     let runs = 0;
     const c = computed(() => {
       if (a() === 1) {
-        effect(() => {
+        renderEffect(() => {
           throw new Error("inner");
         });
       }
       return a();
     });
     const stop = effectScope(() => {
-      effect(() => {
+      renderEffect(() => {
         if (bad()) throw new Error("first");
       });
-      effect(() => {
+      renderEffect(() => {
         try {
           c();
         } catch {
           // met here
         }
       });
-      effect(() => {
+      renderEffect(() => {
         other();
         runs++;
       });
@@ -173,7 +173,7 @@ describe("getOwner / runWithOwner", () => {
     expect(getOwner()).toBeUndefined();
     const stop = effectScope(() => {
       seen.push(getOwner());
-      effect(() => void seen.push(getOwner()));
+      renderEffect(() => void seen.push(getOwner()));
     });
     expect(seen.every(Boolean)).toBe(true);
     expect(seen[0]).not.toBe(seen[1]);
@@ -190,11 +190,11 @@ describe("getOwner / runWithOwner", () => {
     const stop = effectScope(() => {
       owner = getOwner();
     });
-    const stopOuter = effect(() => {
+    const stopOuter = renderEffect(() => {
       outerRuns++;
       runWithOwner(owner, () => {
         unread();
-        effect(() => {
+        renderEffect(() => {
           a();
           runs++;
         });
@@ -222,9 +222,9 @@ describe("getOwner / runWithOwner", () => {
     const a = signal(0);
     let runs = 0;
     let end!: () => void;
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       end = runWithOwner(undefined, () =>
-        effect(() => {
+        renderEffect(() => {
           a();
           runs++;
         }),
@@ -244,9 +244,9 @@ describe("getOwner / runWithOwner", () => {
       onCleanup(() => log.push("close"));
       return 1;
     });
-    const stop = effect(() => {
+    const stop = renderEffect(() => {
       resource();
-      effect(() => {
+      renderEffect(() => {
         onCleanup(() => log.push(`child ${resource()}`));
       });
     });
