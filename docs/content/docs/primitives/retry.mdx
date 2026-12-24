@@ -7,7 +7,7 @@ description: "Retry any async function with backoff. Composes with promise and a
 
 ## retry
 
-Wraps a `() => Promise<T>` with retry logic. Retries up to `attempts` times on failure. The optional `delay` is inserted **between** failures only — not after the final one. Each attempt runs in an effect scope, so `onCleanup` inside the function fires before each retry.
+Wraps a `() => Promise<T>` with retry logic. Retries up to `attempts` times on failure. The optional `delay` is inserted **between** failures only — not after the final one. Each attempt runs in an effect scope, so `onCleanup` inside the function fires before each retry. Called in an effect or scope, as in `async`, it stops with it: the attempt under way is cleaned up and no other starts. If more attempts were left, its promise never settles.
 
 ```ts
 import { retry } from "elements-kit/utilities/retry";

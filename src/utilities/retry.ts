@@ -1,4 +1,4 @@
-import { effect, untracked } from "@/signals";
+import { effect, signal, untracked } from "@/signals";
 
 type RetryDelay = number | ((attempt: number) => number);
 
@@ -6,6 +6,8 @@ type RetryDelay = number | ((attempt: number) => number);
  * Wraps `fn` to retry up to `attempts` times on failure.
  * Delay (if provided) is inserted between failures only — not after the last.
  * Each attempt runs in an effect scope so `onCleanup` inside `fn` fires before each retry.
+ * Called in an effect or scope, it stops with it: the attempt under way is cleaned up and no other starts.
+ * If more attempts were left, its promise never settles.
  *
  * @example
  * ```ts
@@ -27,25 +29,29 @@ export function retry<T>(
   attempts: number,
   delay?: RetryDelay,
 ): () => Promise<T> {
-  return async () => {
-    let last: unknown;
-    for (let i = 0; i < attempts; i++) {
-      let stop = () => {};
-      try {
-        const result = await new Promise<T>((res, rej) => {
-          stop = effect(() => untracked(() => fn().then(res, rej)));
-        });
-        stop();
-        return result;
-      } catch (err) {
-        stop();
-        last = err;
-        if (i < attempts - 1 && delay !== undefined) {
-          const ms = typeof delay === "function" ? delay(i) : delay;
-          await new Promise((r) => setTimeout(r, ms));
-        }
-      }
-    }
-    throw last;
-  };
+  return () =>
+    new Promise<T>((resolve, reject) => {
+      const attempt = signal(0);
+      // One effect runs every attempt, so none starts once its owner has stopped.
+      const stop = effect(() => {
+        const i = attempt();
+        const next = () => attempt(i + 1);
+        new Promise<T>((done) => done(untracked(fn)))
+          .then(
+            (value) => {
+              stop();
+              resolve(value);
+            },
+            (error) => {
+              if (i + 1 >= attempts) throw error;
+              if (delay === undefined) next();
+              else setTimeout(next, typeof delay === "function" ? delay(i) : delay);
+            },
+          )
+          .catch((error) => {
+            stop();
+            reject(error);
+          });
+      });
+    });
 }
