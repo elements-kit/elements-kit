@@ -74,7 +74,7 @@ effect(() => {
 const userMatch = match({ pathname: "/users/:id" });
 const userQuery = async(() => {
   const id = userMatch()?.pathname.groups.id;
-  if (!id) return null;
+  if (!id) return Promise.resolve(null);
   return fetch(`/api/users/${id}`).then((r) => r.json());
 }).start();
 ```
