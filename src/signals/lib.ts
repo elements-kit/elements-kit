@@ -548,10 +548,14 @@ function fail(e: OwnerNode, error: unknown, owner: OwnerNode | undefined): boole
 	for (let node = owner; node !== undefined; node = node.owner) {
 		if ('failed' in node) {
 			const b = node as BoundaryNode;
-			if (!(e.flags & Disposed) && failedNodes.get(e) !== b) {
+			if (failedNodes.get(e) !== b) {
 				failedNodes.set(e, b);
 				++failedCount;
 				b.failed.add(e);
+				if (e.flags & Disposed) {
+					// It won't run again: its owner's next run replaces it.
+					addCleanup(owner!, () => settle(e));
+				}
 			}
 			b.error(error);
 			b.failing(true);
@@ -577,12 +581,12 @@ function settle(node: OwnerNode): void {
 
 /** Runs again what failed under the boundary. */
 function retry(this: BoundaryNode): void {
-	if (!this.failed.size) {
-		// Only a stopped effect failed: nothing to run again.
-		this.failing(false);
-		this.error(undefined);
-	}
 	for (const node of this.failed) {
+		if (node.flags & Disposed) {
+			// Stopped: nothing to run again.
+			settle(node);
+			continue;
+		}
 		invalidate(node);
 		// Already queued when not watching: it only needs the mark.
 		const flags = node.flags;

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   batch,
   computed,
+  effect,
   renderEffect,
   effectScope,
   errorBoundary,
@@ -106,6 +107,95 @@ describe("errorBoundary", () => {
     expect(shown).toBe("inner");
     stop();
   });
+
+  for (const [name, make] of [
+    ["effect", effect],
+    ["renderEffect", renderEffect],
+  ] as const) {
+    describe(`an ${name} that stops itself, then throws`, () => {
+      // `renderEffect` runs before its stop function is returned.
+      const failing = (text: string, broken: () => boolean = () => true) => {
+        const go = signal(false);
+        const stop = make(() => {
+          if (!go() || !broken()) return;
+          stop();
+          throw new Error(text);
+        });
+        go(true);
+      };
+
+      it("recovers when its owner runs again", () => {
+        const page = signal("A");
+        const view = errorBoundary(
+          () => {
+            make(() => {
+              const p = page();
+              failing(p, () => p !== "B");
+            });
+            return "content";
+          },
+          (error) => message(error),
+        );
+        const seen: string[] = [];
+        renderEffect(() => void seen.push(view()));
+        flush();
+        expect(view()).toBe("A");
+        page("B");
+        flush();
+        expect(view()).toBe("content");
+        page("C");
+        flush();
+        expect(view()).toBe("C");
+        page("B");
+        flush();
+        expect(seen).toEqual(["content", "A", "content", "C", "content"]);
+      });
+
+      it("recovers when its owner is stopped", () => {
+        let stopOwner = () => {};
+        const view = errorBoundary(
+          () => {
+            stopOwner = effectScope(() => failing("x"));
+            return "content";
+          },
+          () => "fallback",
+        );
+        renderEffect(() => void view());
+        flush();
+        expect(view()).toBe("fallback");
+        stopOwner();
+        flush();
+        expect(view()).toBe("content");
+      });
+
+      it("keeps the fallback until reset() when nothing replaces it", () => {
+        const other = signal(true);
+        let reset = () => {};
+        const view = errorBoundary(
+          () => {
+            failing("a");
+            make(() => {
+              if (other()) throw new Error("b");
+            });
+            return "content";
+          },
+          (_error, r) => {
+            reset = r;
+            return "fallback";
+          },
+        );
+        renderEffect(() => void view());
+        flush();
+        expect(view()).toBe("fallback");
+        other(false); // the other failure recovers
+        flush();
+        expect(view()).toBe("fallback");
+        reset();
+        flush();
+        expect(view()).toBe("content");
+      });
+    });
+  }
 });
 
 describe("uncaught errors", () => {
