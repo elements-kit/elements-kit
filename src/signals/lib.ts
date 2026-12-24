@@ -423,15 +423,15 @@ function isStale(node: ReactiveNode): boolean {
 	// Again when a cleanup or getter that ran in the check wrote: maybe to a source already passed.
 	for (let pass = 0; pass < 2; pass++) {
 		const before = writes;
-		// No deps: stopped meanwhile.
+		// Dirty: a cleanup stopped the last reader of `node`, so it went to sleep.
 		if (node.deps === undefined) {
-			return false;
+			return !!(node.flags & ReactiveFlags.Dirty);
 		}
 		if (checkDirty(node.deps, node)) {
 			return true;
 		}
 		if (writes === before) {
-			return false;
+			return !!(node.flags & ReactiveFlags.Dirty);
 		}
 	}
 	// Still writing: running the reader brings all it reads up to date.

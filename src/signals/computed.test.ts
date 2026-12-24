@@ -48,6 +48,48 @@ describe("a computed's cleanup stops its last subscriber", () => {
   });
 });
 
+describe("a cleanup stops the last reader of a computed during its check", () => {
+  function setup() {
+    const a = signal(0);
+    const b = signal(0);
+    let stop = () => {};
+    const inner = computed(() => {
+      a();
+      onCleanup(() => stop());
+      return 0;
+    });
+    const c = computed(() => inner() + b());
+    return { a, b, c, read: () => (stop = effect(() => void c())) };
+  }
+
+  it("a plain read gives the new value", () => {
+    const { a, b, c, read } = setup();
+    read();
+    a(1);
+    b(1);
+    expect(c()).toBe(1);
+  });
+
+  it("the effect about to read it keeps updating", () => {
+    const { a, b, c, read } = setup();
+    const go = signal(false);
+    const seen: number[] = [];
+    effect(() => {
+      if (go()) seen.push(c());
+    });
+    read();
+    go(true);
+    a(1);
+    b(1);
+    flush();
+    b(2);
+    flush();
+    b(3);
+    flush();
+    expect(seen).toEqual([1, 2, 3]);
+  });
+});
+
 describe("computed basics", () => {
   /** An effect whose apply step runs untracked. */
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {
