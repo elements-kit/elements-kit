@@ -1,4 +1,4 @@
-import { computed, effectScope, reactive, untracked } from "@/signals";
+import { computed, effect, effectScope, reactive } from "@/signals";
 import type { MaybeReactiveProps } from "@/jsx-runtime/infer.ts";
 import type { Position } from "./box.ts";
 
@@ -140,7 +140,10 @@ export function place(box: MaybeReactiveProps<Position>, area: Area): () => void
   return effectScope(() => {
     box.origin = computed(() => ({ x: area.xalign, y: area.yalign }));
     // Only the axes it sets now; one it loses later stays where it was then.
-    const { x, y } = untracked(() => line(area));
+    let at!: ReturnType<typeof line>;
+    // Stopped at once, so nothing it read stays measured.
+    effect(() => void (at = line(area)))();
+    const { x, y } = at;
     if (x !== null) box.x = computed(() => line(area).x ?? x);
     if (y !== null) box.y = computed(() => line(area).y ?? y);
   });

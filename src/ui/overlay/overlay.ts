@@ -153,31 +153,18 @@ export class OverlayBox extends TransformableBox implements IDirection {
     // Project the reactive base into its CSS channels — needs `effect`, or
     // the scope body runs once and never re-projects on a baseX change.
     const [, stop] = scope(() => {
-      effect(() => this.#move());
-      effect(() => {
-        this.#project("width", this.transform.w, this.displacement.w);
-      });
-      effect(() => {
-        this.#project("height", this.transform.h, this.displacement.h);
-      });
-      effect(() => {
-        this.#project("--dx", this.displacement.x);
-      });
-      effect(() => {
-        this.#project("--dy", this.displacement.y);
-      });
+      effect(() => this.#write());
 
       // Set before the first style of an opening box, so it's placed there
       // rather than gliding in from where it was. `beforetoggle` for popovers;
       // a dialog's `open` attribute (a microtask, still before render) for
       // browsers that fire no toggle events on dialogs.
-      // Untracked: an effect that opens it doesn't re-run when it moves.
-      const toggle = (open: boolean) =>
-        untracked(() => {
-          this.#open(open);
-          // Written now: the effect above may only run once it's shown.
-          this.#move();
-        });
+      const toggle = (open: boolean) => {
+        this.#open(open);
+        // Written now: the effect above may only run once it's shown. Stopped
+        // at once, so nothing it read stays measured.
+        effect(() => this.#write())();
+      };
       on(element, "beforetoggle", (event) =>
         toggle((event as ToggleEvent).newState === "open"),
       );
@@ -223,14 +210,18 @@ export class OverlayBox extends TransformableBox implements IDirection {
     this.element.style.transformOrigin = `${percent(x)} ${percent(y)}`;
   }
 
-  /** Write its place. A computed is read only while open. */
-  #move(): void {
+  /** Write its place and size. A computed is read only while open. */
+  #write(): void {
     const { x, y } = this.transform;
     const origin = this.#origin();
     const read = (value: unknown) => !isReactive(value) || this.open;
     if (isReactive(origin) && this.open) this.#pivot(origin());
     if (read(x)) this.#project("--x", resolve(x));
     if (read(y)) this.#project("--y", resolve(y));
+    this.#project("--dx", this.displacement.x);
+    this.#project("--dy", this.displacement.y);
+    this.#project("width", this.transform.w, this.displacement.w);
+    this.#project("height", this.transform.h, this.displacement.h);
   }
 
   /** What this box last wrote, per property: AUTO removes a value only while

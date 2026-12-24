@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { batch, computed, effect, effectScope, flush, signal } from "@/signals/index.ts";
 import { on } from "@/utilities/event-listener.ts";
-import { ElementBox, MutableArea, OverlayBox, PositionArea, place } from "./index.ts";
+import { ElementBox, MutableArea, OverlayBox, PositionArea, PositionTry, place } from "./index.ts";
 
 import "../styles/index.css";
 import "./index.css";
@@ -455,5 +455,71 @@ describe("place: a box that opens", () => {
     expect(slides(menu)).toBe(false);
     await wait(400); // scaled in
     expect(menu.getBoundingClientRect().top).toBeCloseTo(300, 0);
+  });
+});
+
+describe("place: nothing old when it opens", () => {
+  const CASES = ["PositionTry", "after opening and closing at once"] as const;
+
+  it.each(CASES)("opens at an anchor that moved while it was closed: %s", async (what) => {
+    document.body.innerHTML = `
+      <style>.x-overlay { transition: none !important; }</style>
+      <button style="position: absolute; left: 100px; top: 200px">Open</button>
+      <div class="unset x-overlay" popover="manual">Menu</div>`;
+    const trigger = document.querySelector("button")!;
+    const menu = document.querySelector<HTMLElement>(".x-overlay")!;
+    const measure = vi.spyOn(trigger, "getBoundingClientRect");
+    stop = effectScope(() => {
+      const overlay = new OverlayBox(menu);
+      const anchor = new ElementBox(trigger);
+      const below = new PositionArea(anchor, "bottom span-right");
+      const area =
+        what === "PositionTry"
+          ? new PositionTry(overlay, [below, new PositionArea(anchor, "top span-right")])
+          : below;
+      effect(() => place(overlay, area));
+    });
+    await frame();
+    if (what !== "PositionTry") {
+      menu.showPopover();
+      menu.hidePopover();
+      await frame();
+    }
+    measure.mockClear();
+    window.dispatchEvent(new Event("scroll"));
+    await frame();
+    expect(measure).not.toHaveBeenCalled();
+
+    trigger.style.left = "300px";
+    await frame();
+    menu.showPopover();
+    await frame();
+    expect(menu.getBoundingClientRect().left).toBeCloseTo(300, 0);
+  });
+
+  it("doesn't slide in from a drag that was cleared", async () => {
+    document.body.innerHTML = `
+      <style>.x-overlay { transition: translate 300ms !important; }</style>
+      <div class="unset x-overlay" popover="manual">Menu</div>`;
+    const menu = document.querySelector<HTMLElement>(".x-overlay")!;
+    let overlay!: OverlayBox;
+    stop = effectScope(() => {
+      overlay = new OverlayBox(menu);
+    });
+    overlay.x = 100;
+    overlay.displacement.x = 200;
+    menu.showPopover();
+    await frame();
+    menu.hidePopover();
+    await frame();
+
+    overlay.displacement.clear();
+    overlay.w = 150;
+    menu.showPopover();
+    expect(menu.style.getPropertyValue("--dx")).toBe("");
+    expect(menu.style.width).toBe("150px");
+    await frame();
+    expect(menu.getAnimations()).toEqual([]);
+    expect(menu.getBoundingClientRect().left).toBeCloseTo(100, 0);
   });
 });
