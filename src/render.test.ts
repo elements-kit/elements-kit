@@ -82,4 +82,27 @@ describe("render", () => {
     unmount?.();
     target.remove();
   });
+
+  it("an effect that unmounts doesn't follow what a disconnect callback reads", () => {
+    const text = signal("a");
+    class XGone extends HTMLElement {
+      disconnectedCallback() {
+        text();
+      }
+    }
+    customElements.define("x-render-gone", XGone);
+    document.body.append(document.createElement("main"));
+    const target = document.querySelector("main")!;
+    const unmount = render(target, () => document.createElement("x-render-gone"));
+    let runs = 0;
+    const stop = effect(() => {
+      runs++;
+      unmount();
+    });
+    text("b");
+    flush();
+    expect(runs).toBe(1);
+    stop();
+    target.remove();
+  });
 });

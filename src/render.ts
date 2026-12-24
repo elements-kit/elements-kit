@@ -22,10 +22,12 @@ export function render(
   setup: () => Node | null | undefined,
 ): () => void {
   const [result, stop] = scope(setup);
-  // Connect callbacks fire here: they must not belong to the caller's effect.
+  // Connect and disconnect callbacks fire here: they must not belong to the caller's effect.
   if (result) runWithOwner(undefined, () => target.appendChild(result));
   return () => {
-    (result as ChildNode | null | undefined)?.remove?.();
+    runWithOwner(undefined, () =>
+      (result as ChildNode | null | undefined)?.remove?.(),
+    );
     stop();
   };
 }
