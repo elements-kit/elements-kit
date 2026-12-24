@@ -2,6 +2,7 @@
 /** @jsxImportSource elements-kit */
 import { describe, it, expect } from "vitest";
 import {
+  computed,
   signal,
   effect,
   effectScope,
@@ -568,5 +569,117 @@ describe("ownership — errors", () => {
     flush();
     expect(shown).toBeInstanceOf(HTMLUListElement);
     stop();
+  });
+});
+
+describe("ownership — components", () => {
+  it("errorBoundary shows a fragment and a list again after an error", () => {
+    const bad = signal(false);
+    const Page = () => {
+      effect(() => {
+        if (bad()) throw new Error("bad");
+      });
+      return (<i>page</i>) as Element;
+    };
+    const content = [
+      () => (<><Page /><b>two</b></>) as Node,
+      () => (<For each={["two"]}>{(item) => (<b><Page />{item}</b>) as Element}</For>) as Node,
+    ];
+    for (const make of content) {
+      const target = document.createElement("div");
+      const unmount = render(target, () => (<div>{errorBoundary(make, () => "fallback")}</div>) as Node);
+      bad(true);
+      flush();
+      expect(target.textContent).toBe("fallback");
+      bad(false);
+      flush();
+      expect(target.textContent).toBe("pagetwo");
+      unmount();
+    }
+  });
+
+  it("what a constructor creates in a property setter lives with the element", () => {
+    const src = signal(1);
+    const data = signal(1);
+    class XCtorInner extends HTMLElement {
+      ten = computed(() => src() * 10);
+    }
+    class XCtorOuter extends HTMLElement {
+      inner?: XCtorInner;
+      set data(_: number) {
+        this.inner ??= createElement("x-ctor-inner" as "div", {}) as unknown as XCtorInner;
+      }
+    }
+    customElements.define("x-ctor-inner", XCtorInner);
+    customElements.define("x-ctor-outer", XCtorOuter);
+    const el = createElement("x-ctor-outer" as "div", { "prop:data": data }) as unknown as XCtorOuter;
+    expect(el.inner!.ten()).toBe(10);
+    data(2);
+    flush();
+    src(2);
+    expect(el.inner!.ten()).toBe(20);
+  });
+
+  it("a component that returns a function runs until its owner ends", () => {
+    const n = signal(1);
+    let runs = 0;
+    const Text = (() => {
+      const twice = computed(() => n() * 2);
+      effect(() => {
+        n();
+        runs++;
+      });
+      return () => twice();
+    }) as unknown as () => Element;
+    const target = document.createElement("div");
+    const unmount = render(target, () => (<div><Text /></div>) as Node);
+    n(2);
+    flush();
+    expect(target.textContent).toBe("4");
+    expect(runs).toBe(2);
+    unmount();
+    n(3);
+    flush();
+    expect(runs).toBe(2);
+  });
+
+  const Wrap = (props: { children?: unknown }) => props.children as Element;
+
+  it("a child made with no owner ends with the page, also through a component that returns it", () => {
+    const n = signal(1);
+    const child = (<b>{n}</b>) as HTMLElement;
+    const unmount = render(document.createElement("div"), () => (<div><Wrap>{child}</Wrap></div>) as Node);
+    unmount();
+    n(2);
+    flush();
+    expect(child.textContent).not.toBe("2");
+  });
+
+  it("a child someone owns keeps its owner through a component that returns it", () => {
+    const n = signal(1);
+    let child!: HTMLElement;
+    const stop = effectScope(() => {
+      child = (<b>{n}</b>) as HTMLElement;
+    });
+    const box = (<div><Wrap>{child}</Wrap></div>) as HTMLElement;
+    disposeElement(box);
+    n(2);
+    flush();
+    expect(child.textContent).toBe("2");
+    stop();
+  });
+
+  it("stopping an element by hand ends the component that returned it", () => {
+    let ended = 0;
+    const Ending = (props: { children?: unknown }) => {
+      onCleanup(() => ended++);
+      return props.children as Element;
+    };
+    const stop = effectScope(() => {
+      disposeElement((<Ending><b /></Ending>) as Element);
+    });
+    expect(ended).toBe(1);
+    stop();
+    expect(ended).toBe(1);
   });
 });

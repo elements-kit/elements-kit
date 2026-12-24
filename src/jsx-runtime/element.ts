@@ -6,10 +6,21 @@ import {
   SVG_NAMESPACE,
   SvgElements,
 } from "./constants";
-import { effectScope, runWithOwner, untracked } from "../signals";
+import {
+  effectScope,
+  getOwner,
+  onCleanup,
+  type OwnerNode,
+  runWithOwner,
+} from "../signals";
 import { elementOwner } from "./setter";
 import { getRenderer } from "./renderer";
-import { attachDisposables, OWNER, type Owned } from "./dispose";
+import {
+  attachDisposables,
+  detachDisposer,
+  OWNER,
+  type Owned,
+} from "./dispose";
 import "../polyfill";
 import type { JSX as DomJSX } from "dom-expressions/src/jsx";
 
@@ -100,32 +111,14 @@ export function disposeElement(el: Element): void {
 
 // ─ Component creators ─────────────────────────────────────────────────────────
 
+type Built = Element | DocumentFragment | null | undefined;
+
 function createFunctionElement(
   type: ComponentFn,
   props: Record<string, unknown>,
   ref: ((el: Element) => void) | undefined,
 ): JSX.Element | null {
-  let el: Element | DocumentFragment | null | undefined;
-  let dispose!: () => void;
-
-  // Its creator, not its DOM position.
-  const owner = elementOwner();
-  runWithOwner(owner, () => {
-    dispose = effectScope(() => {
-      el = type(props);
-      if (typeof ref === "function" && el instanceof Element) ref(el);
-    });
-  });
-  const result = el as Element | DocumentFragment | null;
-  if (result instanceof Element || result instanceof DocumentFragment) {
-    attachDisposables(result, new Set([dispose]));
-    // A component returns its root: its own owner replaces the root's.
-    (result as Owned)[OWNER] = owner;
-  } else {
-    dispose();
-  }
-
-  return result;
+  return build(elementOwner(), () => type(props), ref);
 }
 
 function createNodeElement(
@@ -133,31 +126,50 @@ function createNodeElement(
   props: Record<string, unknown>,
   ref: ((el: Element) => void) | undefined,
 ): JSX.Element | null {
-  // Constructors run untracked, like function components.
-  const node = untracked(() => resolveNode(type));
-  if (!node) return null;
-
-  let el: Element | DocumentFragment | null | undefined;
-  let dispose!: () => void;
-
   const owner = elementOwner();
-  runWithOwner(owner, () => {
-    dispose = effectScope(() => {
+  // What a constructor creates belongs to the element's owner too.
+  const node = runWithOwner(owner, () => resolveNode(type));
+  if (!node) return null;
+  return build(
+    owner,
+    () => {
       applyProps(node, props);
-      el = renderNode(node);
-      if (typeof ref === "function" && el instanceof Element) ref(el);
-    });
-  });
-  const result = el as Element | DocumentFragment | null;
+      return renderNode(node);
+    },
+    ref,
+  );
+}
 
-  if (result instanceof Element || result instanceof DocumentFragment) {
-    attachDisposables(result, new Set([dispose]));
-    (result as Owned)[OWNER] = owner;
-  } else {
+/** Runs `create` in a scope under `owner`, its creator, and ties the element it returns to that scope. */
+function build(
+  owner: OwnerNode | undefined,
+  create: () => Built,
+  ref: ((el: Element) => void) | undefined,
+): JSX.Element | null {
+  let result: Built;
+  let self: OwnerNode | undefined;
+  const dispose = runWithOwner(owner, () =>
+    effectScope(() => {
+      self = getOwner();
+      result = create();
+      if (typeof ref === "function" && result instanceof Element) ref(result);
+    }),
+  );
+  const el = result as Built;
+  if (el instanceof Element || el instanceof DocumentFragment) {
+    attachDisposables(el, new Set([dispose]));
+    let maker = (el as Owned)[OWNER];
+    while (maker && maker !== self) maker = maker.owner;
+    if (OWNER in el && maker !== self) {
+      // Made elsewhere and passed in, as `children`: it keeps its owner.
+      runWithOwner(self, () => onCleanup(() => detachDisposer(el, dispose)));
+    } else {
+      (el as Owned)[OWNER] = owner;
+    }
+  } else if (el == null) {
     dispose();
   }
-
-  return result;
+  return el as JSX.Element | null;
 }
 
 // ─ Node helpers ───────────────────────────────────────────────────────────────

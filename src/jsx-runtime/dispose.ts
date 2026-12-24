@@ -35,3 +35,8 @@ export function attachDisposables(
     configurable: true,
   });
 }
+
+/** Forgets a disposer that already ran, so a kept element doesn't collect them. */
+export function detachDisposer(target: object, disposer: Disposer): void {
+  DISPOSABLES.get(target)?.delete(disposer);
+}
