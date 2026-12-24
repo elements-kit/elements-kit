@@ -21,6 +21,33 @@ describe("computed of a signal", () => {
   });
 });
 
+describe("a computed's cleanup stops its last subscriber", () => {
+  it("keeps updating the effect that is about to read it", () => {
+    const a = signal(0);
+    const b = signal(0);
+    const go = signal(false);
+    const seen: number[] = [];
+    let stop = () => {};
+    const d = computed(() => {
+      onCleanup(() => stop());
+      return 0;
+    });
+    const c = computed(() => (a() ? b() : d()));
+    effect(() => {
+      if (go()) seen.push(c());
+    });
+    stop = effect(() => void c());
+    go(true);
+    a(1);
+    flush();
+    b(2);
+    flush();
+    b(3);
+    flush();
+    expect(seen).toEqual([0, 2, 3]);
+  });
+});
+
 describe("computed basics", () => {
   /** An effect whose apply step runs untracked. */
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {

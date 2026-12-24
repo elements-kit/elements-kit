@@ -394,16 +394,19 @@ function updateComputed(c: ComputedNode, hasReader: boolean): boolean {
 		--busyDepth;
 		activeSub = prevSub;
 		activeOwner = prevOwner;
+		if (!(c.flags & Disposed)) {
+			// Still marked as running: a cleanup here can stop its last subscriber.
+			purgeDeps(c);
+		}
 		if (c.flags & Disposed) {
 			releaseLate(c);
 			c.flags |= errored;
-		} else if (watched && !hasReader && c.subs === undefined) {
-			// Lost its last subscriber while it ran, and no reader is waiting to subscribe.
-			c.flags = (c.flags & ~ReactiveFlags.RecursedCheck) | errored;
-			sleep(c);
 		} else {
 			c.flags = (c.flags & ~ReactiveFlags.RecursedCheck) | errored;
-			purgeDeps(c);
+			if (watched && !hasReader && c.subs === undefined) {
+				// Lost its last subscriber meanwhile, and no reader is waiting to subscribe.
+				sleep(c);
+			}
 		}
 	}
 }
