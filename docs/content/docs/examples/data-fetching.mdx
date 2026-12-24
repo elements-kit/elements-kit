@@ -23,11 +23,12 @@ const cache = createLocalStorage<unknown>("todo-cache", null);
 const fetchTodo = async(() => {
   if (!online()) return untracked(cache);   // pause while offline, return stale value
   windowFocused();                          // refetch on tab focus
+  const todoId = id();                      // read here, so a new id refetches
 
   return retry(() => {
     const controller = new AbortController();
     onCleanup(() => controller.abort());    // abort before each retry
-    return fetch(`/api/todos/${id()}`, { signal: controller.signal })
+    return fetch(`/api/todos/${todoId}`, { signal: controller.signal })
       .then((r) => r.json())
       .then((value) => (cache(value), value));
   }, 3, (n) => n * 500)();                  // 0 ms → 500 ms → 1000 ms backoff
@@ -44,7 +45,7 @@ effect(() => console.log(fetchTodo.state, fetchTodo.value));
 | `online()` | Pauses the fetch and returns the cached value while offline. |
 | `windowFocused()` | Refetches when the user returns to the tab. |
 | `retry(fn, 3, …)` | Retries on rejection with exponential backoff. |
-| `onCleanup(abort)` | Cancels the in-flight request before each retry or re-run. |
+| `onCleanup(abort)` | Cancels a failed attempt before the next one. A re-run cancels only the first attempt, and the old run then retries it. Later attempts are not cancelled. |
 | `createLocalStorage(…)` | Persists the last-known-good value across reloads. |
 
 ## Variations

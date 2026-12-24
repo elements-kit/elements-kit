@@ -499,7 +499,7 @@ trigger(user);
 
 ## Errors
 
-An `effect` that throws on its first run throws from `effect()`. On a later run, and on every run of a `postEffect`, the error comes out of the pass that ran it — from `flush()` if you called it, otherwise as an uncaught error. A write never throws.
+An `effect` that throws on its first run is stopped, and the error throws from `effect()`. On a later run, and on every run of a `postEffect`, the error comes out of the pass that ran it — from `flush()` if you called it, otherwise as an uncaught error. A write never throws.
 
 An error nothing catches ends that pass. The effects still waiting are skipped, and each runs again on its next change. A `postEffect` still waiting for its first run gets it in the next pass. Writes are kept.
 

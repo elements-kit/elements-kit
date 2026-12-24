@@ -33,7 +33,7 @@ Here `done` is a `@reactive()` field of the item. With plain objects, put a new 
 
 | Prop | Type | Description |
 |------|------|-------------|
-| `each` | `T[] \| (() => T[])` | Reactive array to render. |
+| `each` | `T[] \| (() => T[])` | Reactive array to render. `undefined` shows nothing. |
 | `by` | `(item: T, index: number) => string \| number` | Key function. Defaults to the index. |
 | `children` | `(item: () => T, index: () => number) => Element` | Render function. Called once per new key, with the item and its place in the list as functions. |
 

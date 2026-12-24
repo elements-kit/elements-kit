@@ -264,7 +264,7 @@ Wrap children — read the wrapped subtree through `self.firstElementChild`:
 Wrap children to consume context — call `getContext(self, …)` inside `onConnect`. The walk goes from the wrapper up through its ancestors, so any outer provider resolves; expose the result as a signal that wrapped children read:
 
 ```tsx
-import { signal } from "elements-kit/signals";
+import { computed, signal } from "elements-kit/signals";
 import { getContext } from "elements-kit/utilities/context";
 import "elements-kit/utilities/dom-lifecycle";
 
@@ -274,8 +274,8 @@ function ThemedSection() {
   const theme = signal<string | undefined>(undefined);
   return (
     <dom-lifecycle onConnect={(el) => theme(getContext<string>(el, THEME))}>
-      <h1 data-theme={() => theme() ?? "default"}>Title</h1>
-      <p data-theme={() => theme() ?? "default"}>Body</p>
+      <h1 data-theme={computed(() => theme() ?? "default")}>Title</h1>
+      <p data-theme={computed(() => theme() ?? "default")}>Body</p>
     </dom-lifecycle>
   );
 }

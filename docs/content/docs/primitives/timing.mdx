@@ -71,8 +71,10 @@ Returns a `Computed<T>` that mirrors `getter` but updates at most once per `inte
 
 ```ts
 import { createThrottled } from "elements-kit/utilities/throttled";
+import { fromEvent, sync } from "elements-kit/utilities/event-driven";
 
-const throttledScroll = createThrottled(() => window.scrollY, 100);
+const [scrollY] = sync(fromEvent(window, "scroll"), () => window.scrollY);
+const throttledScroll = createThrottled(scrollY, 100);
 ```
 
 ```ts

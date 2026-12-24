@@ -22,7 +22,7 @@ export class App {
         </div>
 
         <ul style="padding: 0; list-style: none">
-          <For each={cart.items} by={(i) => i.name}>
+          <For each={computed(() => cart.items)} by={(i) => i.name}>
             {(item) => (
               <li style="display: flex; justify-content: space-between; padding: 4px 0">
                 <span>

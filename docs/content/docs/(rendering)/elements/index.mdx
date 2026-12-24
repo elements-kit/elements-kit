@@ -52,7 +52,7 @@ No framework runtime is involved. The element is a plain `HTMLButtonElement` the
 
 ## Reactive props = effects
 
-When you pass a **signal** or a **`() => T` function** as a prop, ElementsKit creates an `effect` behind the scenes that keeps the DOM in sync. Every time the signal changes, the effect re-runs and re-assigns the property — just like writing it manually with `effect`.
+When you pass a **signal** or a **computed** as a prop, ElementsKit creates an `effect` behind the scenes that keeps the DOM in sync. Every time the signal changes, the effect re-runs and re-assigns the property — just like writing it manually with `effect`.
 
 ```tsx twoslash
 // @noErrors
@@ -71,7 +71,7 @@ effect(() => { /* text node updated in place */ });
 // label signal drives a live text node — same principle
 ```
 
-Passing a **plain value** (not a signal or function) sets the prop once and never updates it — no effect is created.
+Passing a **plain value** (not a signal or computed) sets the prop once and never updates it — no effect is created.
 
 <Callout type="warn" title={<>Plain <code>() ={">"} T</code> works for children, not attributes</>}>
 Children accept `Signal<T>`, `Computed<T>`, or a plain `() => T` thunk. Attributes accept only `Signal` / `Computed` — a plain arrow falls through to the static path and never updates. Wrap the expression in `computed(...)` or pass a signal directly.
@@ -228,7 +228,7 @@ When a style property changes reactively, `style:foo={signal}` writes only that 
 When the JSX runtime encounters a prop on a custom element it resolves it in this order:
 
 ```
-value is reactive (Signal / Computed / () => T)?
+value is reactive (Signal / Computed)?
   yes → effect(() => resolve(el, key, value()))   // live, re-runs on change
   no  → resolve(el, key, value)                   // set once
 

@@ -53,7 +53,7 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 
 **Error handling**:
 
-- An `effect` that throws on its first run throws from `effect()`. On a later run, and on every run of a `postEffect`, the error is thrown from the flush: from `flush()` if you called it, otherwise as an uncaught error on the microtask. The write itself never throws.
+- An `effect` that throws on its first run is stopped, and the error throws from `effect()`. On a later run, and on every run of a `postEffect`, the error is thrown from the flush: from `flush()` if you called it, otherwise as an uncaught error on the microtask. The write itself never throws.
 - An error that no `errorBoundary` takes ends that flush. Effects still waiting are skipped, and each runs again on its next change. A `postEffect` still owed its first run gets it in the next flush. Writes are kept.
 - Inside an `errorBoundary` an effect's or computed's error goes to its fallback instead: it is not thrown and every other effect keeps running.
 - A computed that throws rethrows the same error on every read until a dependency changes. If it loses its last subscriber, the next read computes again.
@@ -120,6 +120,7 @@ Each subpath is a stable import entry declared in [package.json](package.json) `
 ### 5c. `For` reconciliation
 
 - Signature: `<For each={array | Signal<array>} by={(item, index) => key}>{(item, index) => child}</For>`. `by` gets the plain item; `children` gets `item()` and `index()`.
+- An `each` of `undefined` shows nothing.
 - Keys must be unique. Items sharing a key each get a row, matched in order.
 - On change: new rows are built first, so if one throws the DOM is untouched. Existing keys keep their nodes, and `item()` / `index()` return the new values. New keys mount, missing keys unmount, moves reorder in place.
 - Render callback runs once per key inside its own `effectScope`; `onCleanup` and nested effects fire when the key leaves `each` or the list unmounts.

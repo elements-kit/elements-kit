@@ -1,6 +1,6 @@
 ---
 title: Debounced search
-description: Search-as-you-type with createDebounced + async + AbortController. The fetch tracks the debounced signal, so each keystroke restarts cleanly.
+description: Search-as-you-type with createDebounced + async + AbortController. The fetch tracks the debounced signal, so each new query restarts cleanly.
 ---
 
 Search-as-you-type without the usual race conditions. `createDebounced` smooths the input, `async` re-runs whenever the debounced value changes, and `onCleanup` aborts the previous fetch before the next one starts.
@@ -28,7 +28,7 @@ const search = async(() => {
 }).start();
 ```
 
-Type `apr` and the body re-runs three times — but only the last fetch survives. The first two are aborted by `onCleanup` before they resolve.
+Type `apr` without a 250 ms pause and the body runs once for it, after the delay. When a later query starts a new run, `onCleanup` aborts the request still in flight.
 
 ## How each piece contributes
 

@@ -84,7 +84,7 @@ function ThemeToggle() {
 
 ### How it works
 
-`useSignal` wraps `useSyncExternalStore`. It creates a signal `effect` that reads the value and calls React's `onStoreChange` callback whenever the signal updates. This is concurrent-mode safe — React can interrupt renders without missing updates.
+`useSignal` wraps `useSyncExternalStore`. It watches the value, without creating an `effect`, and calls React's `onStoreChange` callback as soon as a write changes something the value reads. This is concurrent-mode safe — React can interrupt renders without missing updates.
 
 ```tsx
 // Accepts any () => T — both Signal<T> and Computed<T>
@@ -134,14 +134,20 @@ Creates a signal effect scope tied to the component's lifetime. All effects regi
 
 If the callback returns a `Computed<T>`, `useScope` subscribes to it and returns the current value — like `useSignal` but with its own scope for side effects.
 
-**StrictMode-safe.** When React cleans up a component and shows it again, as StrictMode does in development, the scope stops and the callback runs again in a new one. State created in the callback starts over.
+The callback and the first run of its effects happen during render, not at mount.
+
+**Shown again.** When React cleans up a component and shows it again, as StrictMode does in development, the scope stops and the callback runs again in a new one. State created in the callback starts over.
+
+<Callout type="warn" title="Known limit">
+A render that React drops leaves its scope running: StrictMode's extra render, or a component that suspends before it first shows.
+</Callout>
 
 ```tsx magic-move
 import { effect } from "elements-kit/signals";
 import { useScope } from "elements-kit/integrations/react";
 
 function Analytics() {
-  // Effects run when the component mounts
+  // Effects first run while the component renders
   useScope(() => {
     effect(() => console.log("page:", currentPage()));
     effect(() => console.log("user:", currentUser()));
@@ -227,7 +233,7 @@ function ExpensiveMetrics() {
 | Run side effects | — | ✓ |
 | Group multiple effects | — | ✓ |
 | Cleanup on unmount | automatic | automatic |
-| StrictMode-safe | ✓ | ✓ |
+| StrictMode-safe | ✓ | one scope [keeps running](#usescope) |
 
 ---
 

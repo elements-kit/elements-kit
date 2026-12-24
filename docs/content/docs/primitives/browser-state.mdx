@@ -73,19 +73,16 @@ const isDark = createMediaQuery("(prefers-color-scheme: dark)", false);
 
 ### Cleanup
 
-The underlying `MediaQueryList` event listener is automatically removed when the signal goes out of scope — via `onCleanup` if created inside an effect, or `Symbol.dispose` for explicit resource management:
+Created inside an effect or `effectScope`, the `MediaQueryList` listener is removed when that stops. Created outside one, it stays:
 
 ```ts
 // Inside an effect or effectScope — cleanup is automatic
-effectScope(() => {
+const stop = effectScope(() => {
   const isDark = createMediaQuery("(prefers-color-scheme: dark)");
   effect(() => document.body.classList.toggle("dark", isDark()));
 });
-// ↑ stop() cleans up the MediaQueryList listener too
 
-// Explicit disposal
-using isDark = createMediaQuery("(prefers-color-scheme: dark)");
-// ↑ listener removed when `isDark` goes out of scope (TC39 `using` keyword)
+stop(); // removes the MediaQueryList listener too
 ```
 
 ---
