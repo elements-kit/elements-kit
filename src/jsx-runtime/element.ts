@@ -140,6 +140,12 @@ function createNodeElement(
   );
 }
 
+/** A function the ref returns is its cleanup. */
+export function runRef(ref: (el: Element) => unknown, el: Element): void {
+  const cleanup = ref(el);
+  if (typeof cleanup === "function") onCleanup(cleanup as () => void);
+}
+
 /** Runs `create` in a scope under `owner`, its creator, and ties the element it returns to that scope. */
 function build(
   owner: OwnerNode | undefined,
@@ -152,7 +158,8 @@ function build(
     effectScope(() => {
       self = getOwner();
       result = create();
-      if (typeof ref === "function" && result instanceof Element) ref(result);
+      if (typeof ref === "function" && result instanceof Element)
+        runRef(ref, result);
     }),
   );
   const el = result as Built;

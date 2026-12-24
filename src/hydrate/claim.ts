@@ -1,6 +1,6 @@
 import { Fragment, isFragmentComponent } from "../jsx-runtime/fragment";
 import { For, isForComponent } from "../for";
-import { createElement } from "../jsx-runtime/element";
+import { createElement, runRef } from "../jsx-runtime/element";
 import { setRenderer, type Renderer } from "../jsx-runtime/renderer";
 import { applyProps } from "../jsx-runtime/properties";
 import { resolveChild } from "../jsx-runtime/children";
@@ -206,7 +206,7 @@ function claimElement(cur: Cursor, v: ElVNode, om?: OnMismatch): void {
   const { ref, children, live } = splitProps(v.props);
   if (live) applyProps(el as never, live);
   claimChildren(el, children, om);
-  if (typeof ref === "function") (ref as (e: Element) => void)(el);
+  if (typeof ref === "function") runRef(ref as (e: Element) => unknown, el);
   cur.node = el.nextSibling;
 }
 

@@ -683,3 +683,17 @@ describe("ownership — components", () => {
     expect(ended).toBe(1);
   });
 });
+
+describe("ownership — ref", () => {
+  it("a function the ref returns runs once, when the element ends", () => {
+    let ended = 0;
+    const Page = (_: { ref?: unknown }) => (<i>page</i>) as Element;
+    const stop = effectScope(() => {
+      (<b ref={() => () => ended++} />);
+      (<Page ref={() => () => ended++} />);
+    });
+    expect(ended).toBe(0);
+    stop();
+    expect(ended).toBe(2);
+  });
+});

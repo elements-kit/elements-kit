@@ -369,3 +369,15 @@ describe("hydrate edges — For rows that differ from the server", () => {
     expect(container.textContent).toBe("ax");
   });
 });
+
+describe("hydrate edges — values and refs", () => {
+  it("runs the cleanup a ref returns when it is disposed", async () => {
+    const ended = vi.fn();
+    const app = () => <p ref={() => ended}>text</p>;
+    const container = await serve(app);
+    const { dispose } = hydrate(container, app);
+    expect(ended).not.toHaveBeenCalled();
+    dispose();
+    expect(ended).toHaveBeenCalledOnce();
+  });
+});
