@@ -386,15 +386,11 @@ function updateComputed(c: ComputedNode, hasReader: boolean): boolean {
 		// Released by the dependency check or by one of its own cleanups.
 		return false;
 	}
-	let errored = 0;
-	c.depsTail = undefined;
-	c.flags = ReactiveFlags.Mutable | ReactiveFlags.RecursedCheck;
-	const prevSub = setActiveSub(c);
+	const prevSub = activeSub;
 	const prevOwner = activeOwner;
-	activeOwner = c;
+	let errored = 0;
+	start(c);
 	try {
-		++cycle;
-		++busyDepth;
 		// Coming out of an error counts as a change.
 		return oldValue !== (c.value = c.getter(oldValue)) || (flags & Errored) !== 0;
 	} catch (error) {
@@ -406,20 +402,34 @@ function updateComputed(c: ComputedNode, hasReader: boolean): boolean {
 		--busyDepth;
 		activeSub = prevSub;
 		activeOwner = prevOwner;
-		if (!(c.flags & Disposed)) {
-			// Still marked as running: a cleanup here can stop its last subscriber.
-			purgeDeps(c);
+		finish(c, errored);
+		if (watched && !hasReader && c.subs === undefined && !(c.flags & Disposed)) {
+			// Lost its last subscriber meanwhile, and no reader is waiting to subscribe.
+			sleep(c);
 		}
-		if (c.flags & Disposed) {
-			releaseLate(c);
-			c.flags |= errored;
-		} else {
-			c.flags = (c.flags & ~ReactiveFlags.RecursedCheck) | errored;
-			if (watched && !hasReader && c.subs === undefined) {
-				// Lost its last subscriber meanwhile, and no reader is waiting to subscribe.
-				sleep(c);
-			}
-		}
+	}
+}
+
+/** Before a computed's getter runs. */
+function start(c: ComputedNode): void {
+	c.depsTail = undefined;
+	c.flags = ReactiveFlags.Mutable | ReactiveFlags.RecursedCheck;
+	activeSub = activeOwner = c;
+	++cycle;
+	++busyDepth;
+}
+
+/** After a computed's getter ran. */
+function finish(c: ComputedNode, errored: number): void {
+	if (!(c.flags & Disposed)) {
+		// Still marked as running: a cleanup here can stop its last subscriber.
+		purgeDeps(c);
+	}
+	if (c.flags & Disposed) {
+		releaseLate(c);
+		c.flags |= errored;
+	} else {
+		c.flags = (c.flags & ~ReactiveFlags.RecursedCheck) | errored;
 	}
 }
 
@@ -860,32 +870,65 @@ function scheduledFlush(): void {
 	flush();
 }
 
+/** Reads a released computed: its last value. One never read before runs once, untracked and unowned. */
+function readDisposed<T>(c: ComputedNode<T>): T {
+	if (c.flags & ReactiveFlags.Dirty) {
+		const prevSub = activeSub;
+		const prevOwner = activeOwner;
+		activeSub = activeOwner = undefined;
+		++busyDepth;
+		try {
+			c.value = c.getter();
+			c.flags = Disposed;
+		} finally {
+			--busyDepth;
+			activeSub = prevSub;
+			activeOwner = prevOwner;
+		}
+	} else if (c.flags & Errored) {
+		throw errors.get(c);
+	}
+	return c.value!;
+}
+
 function computedOper<T>(this: ComputedNode<T>): T {
 	const flags = this.flags;
 	if (flags & Disposed) {
-		if (flags & ReactiveFlags.Dirty) {
-			// The one run a never-read computed is owed: untracked and unowned.
-			const prevSub = activeSub;
-			const prevOwner = activeOwner;
-			activeSub = activeOwner = undefined;
-			++busyDepth;
-			try {
-				this.value = this.getter();
-				this.flags = Disposed;
-			} finally {
-				--busyDepth;
-				activeSub = prevSub;
-				activeOwner = prevOwner;
-			}
-		} else if (flags & Errored) {
-			throw errors.get(this);
-		}
-		return this.value!;
+		return readDisposed(this);
 	}
 	if (
-		// None: never computed.
 		!flags
-		|| flags & ReactiveFlags.Dirty
+		|| (
+			flags & ReactiveFlags.Dirty
+			&& this.deps === undefined
+			&& this.subs === undefined
+			&& this.lastChild === undefined
+			&& this.cleanup === undefined
+		)
+	) {
+		// Never computed, or asleep: nothing to clean, so the getter runs from here.
+		// One call less for each computed, so a longer chain fits in the call stack.
+		const prevSub = activeSub;
+		const prevOwner = activeOwner;
+		let errored = 0;
+		start(this);
+		try {
+			this.value = this.getter(this.value);
+		} catch (error) {
+			errors.set(this, error);
+			errored = Errored;
+		} finally {
+			--busyDepth;
+			activeSub = prevSub;
+			activeOwner = prevOwner;
+			finish(this, errored);
+		}
+		// Something it read has read it back, before it had this value.
+		if (this.subs !== undefined) {
+			shallowPropagate(this.subs);
+		}
+	} else if (
+		flags & ReactiveFlags.Dirty
 		|| (
 			flags & ReactiveFlags.Pending
 			&& (

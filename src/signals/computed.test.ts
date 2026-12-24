@@ -21,6 +21,67 @@ describe("computed of a signal", () => {
   });
 });
 
+describe("first read", () => {
+  it("reads a long chain at once, each computed running once", () => {
+    let runs = 0;
+    let last: () => number = signal(0);
+    for (let i = 0; i < 2300; i++) {
+      const from = last;
+      last = computed(() => {
+        runs++;
+        return from() + 1;
+      });
+    }
+    expect([last(), runs]).toEqual([2300, 2300]);
+  });
+
+  it("passes the previous value, undefined at first, also after nothing used it", () => {
+    const s = signal(1);
+    const seen: unknown[][] = [];
+    const c = computed((...args: unknown[]) => {
+      seen.push(args);
+      return s();
+    });
+    renderEffect(() => void c())();
+    expect(c()).toBe(1);
+    expect(seen).toEqual([[undefined], [1]]);
+  });
+
+  const fail = () => {
+    throw new Error("x");
+  };
+  it.each([
+    ["a value", () => "value", "value"],
+    ["undefined", () => undefined, undefined],
+    ["an error", fail, "failed"],
+  ])("updates a computed that read this one before it gave %s", (_, give, expected) => {
+    const s = signal(0);
+    const same = computed(() => {
+      s();
+      return "same";
+    });
+    const early: () => unknown = computed(() => {
+      same();
+      try {
+        return a();
+      } catch {
+        return "failed";
+      }
+    });
+    const a: () => unknown = computed(() => {
+      early();
+      s(1);
+      return give();
+    });
+    try {
+      a();
+    } catch {
+      // the error case
+    }
+    expect(early()).toBe(expected);
+  });
+});
+
 describe("a computed's cleanup stops its last subscriber", () => {
   it("keeps updating the effect that is about to read it", () => {
     const a = signal(0);
