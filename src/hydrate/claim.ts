@@ -203,7 +203,7 @@ function claimElement(cur: Cursor, v: ElVNode, om?: OnMismatch): void {
   }
 
   const el = node as Element;
-  const { ref, children, live } = splitProps(v.props);
+  const { ref, children, live } = splitProps(el, v.props);
   if (live) applyProps(el as never, live);
   claimChildren(el, children, om);
   if (typeof ref === "function") runRef(ref as (e: Element) => unknown, el);
@@ -213,9 +213,13 @@ function claimElement(cur: Cursor, v: ElVNode, om?: OnMismatch): void {
 /**
  * Split claimed-element props: static values are already in the server HTML
  * and are skipped; `on:` handlers, reactive values and `prop:` assignments
- * still need to run — they route through the normal `applyProps` path.
+ * still need to run — they route through the normal `applyProps` path. So does
+ * the `value` of a select or textarea, which HTML has no attribute for.
  */
-function splitProps(props: Record<string, unknown>): {
+function splitProps(
+  el: Element,
+  props: Record<string, unknown>,
+): {
   ref: unknown;
   children: unknown;
   live: Record<string, unknown> | null;
@@ -223,6 +227,8 @@ function splitProps(props: Record<string, unknown>): {
   let ref: unknown;
   let children: unknown;
   let live: Record<string, unknown> | null = null;
+  const valueIsLive =
+    el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement;
   for (const [key, value] of Object.entries(props)) {
     if (key === "children") {
       children = value;
@@ -239,7 +245,12 @@ function splitProps(props: Record<string, unknown>): {
     }
     const colonIdx = key.indexOf(":");
     const ns = colonIdx > 0 ? key.slice(0, colonIdx) : "";
-    if (ns === "on" || ns === "prop" || isReactive(value as never)) {
+    if (
+      ns === "on" ||
+      ns === "prop" ||
+      isReactive(value as never) ||
+      (key === "value" && valueIsLive)
+    ) {
       (live ??= {})[key] = value;
     }
   }

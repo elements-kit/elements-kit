@@ -371,6 +371,23 @@ describe("hydrate edges — For rows that differ from the server", () => {
 });
 
 describe("hydrate edges — values and refs", () => {
+  it("sets the fixed value of a select and a textarea", async () => {
+    const app = () => (
+      <form>
+        <select value="b">
+          <option value="a">a</option>
+          <option value="b">b</option>
+        </select>
+        <textarea value="hi" />
+      </form>
+    );
+    const container = await serve(app);
+    const { dispose } = hydrate(container, app);
+    expect(container.querySelector("select")!.value).toBe("b");
+    expect(container.querySelector("textarea")!.value).toBe("hi");
+    dispose();
+  });
+
   it("runs the cleanup a ref returns when it is disposed", async () => {
     const ended = vi.fn();
     const app = () => <p ref={() => ended}>text</p>;
