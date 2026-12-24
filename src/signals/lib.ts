@@ -307,7 +307,8 @@ export function errorBoundary<T, U>(fn: () => T, fallback: (error: () => unknown
 		attach(b, owner);
 	}
 	activeOwner = b;
-	const content = computed(fn);
+	// Called with no argument: `fn` can be a signal.
+	const content = computed(() => fn());
 	activeOwner = owner;
 	const reset = retry.bind(b);
 	const latest = () => b.error();

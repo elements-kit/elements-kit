@@ -11,6 +11,16 @@ import {
 } from "./index";
 import type { Signal } from "./index";
 
+describe("computed of a signal", () => {
+  it("reads it and never writes to it", () => {
+    const s = signal(5);
+    const c = computed(s);
+    expect([c(), s()]).toEqual([5, 5]);
+    s(6);
+    expect([c(), s()]).toEqual([6, 6]);
+  });
+});
+
 describe("computed basics", () => {
   /** An effect whose apply step runs untracked. */
   function applyEffect<T>(compute: () => T, apply: (v: T) => void) {

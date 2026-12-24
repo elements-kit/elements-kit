@@ -21,6 +21,12 @@ afterEach(() => {
 const message = (error: () => unknown) => (error() as Error).message;
 
 describe("errorBoundary", () => {
+  it("takes a signal as its content and never writes to it", () => {
+    const s = signal(5);
+    const view = errorBoundary(s, message);
+    expect([view(), s()]).toEqual([5, 5]);
+  });
+
   it("is a computed over what the content returns", () => {
     const view = errorBoundary(() => "ok", message);
     expect(isComputed(view)).toBe(true);

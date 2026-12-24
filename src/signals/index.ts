@@ -72,7 +72,8 @@ export function signal<T>(initialValue?: T): Updater<T> & Computed<T> {
 
 /** Creates a derived value, recomputed lazily when a source it read changed. */
 export function computed<T>(getter: (previousValue?: T) => T): () => T {
-  const handle = createComputed(getter);
+  // A signal takes an argument as a write: don't pass it the previous value.
+  const handle = createComputed(isReactive(getter) ? () => getter() : getter);
   Object.defineProperty(handle, COMPUTED, brand);
   return handle;
 }
