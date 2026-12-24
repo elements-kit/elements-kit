@@ -526,6 +526,36 @@ describe("onFlush", () => {
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
+  it("its error and that of an effect it re-runs are both reported", async () => {
+    const reported: string[] = [];
+    const report = (error: Error) => void reported.push(error.message);
+    const others = process.listeners("uncaughtException");
+    process.removeAllListeners("uncaughtException");
+    process.on("uncaughtException", report);
+    const s = signal(0);
+    const seen: number[] = [];
+    const stop = effectScope(() => {
+      effect(() => void seen.push(s()));
+      effect(() => {
+        if (s()) throw new Error("effect");
+      });
+    });
+    flush();
+    try {
+      onFlush(() => {
+        s(1);
+        throw new Error("callback");
+      });
+      await new Promise((done) => setTimeout(done, 10));
+    } finally {
+      stop();
+      process.off("uncaughtException", report);
+      for (const other of others) process.on("uncaughtException", other);
+    }
+    expect(reported).toEqual(["callback", "effect"]);
+    expect(seen).toEqual([0, 1]);
+  });
+
   it("outlives the scope that asked for it", async () => {
     const fn = vi.fn();
     effectScope(() => onFlush(fn))();

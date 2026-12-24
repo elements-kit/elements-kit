@@ -779,11 +779,9 @@ function dropQueued(keepRetries: boolean): void {
 export function onFlush(fn: () => void): void {
 	schedule();
 	queueMicrotask(() => {
-		try {
-			fn();
-		} finally {
-			flush();
-		}
+		// If it throws, the flush its writes scheduled still runs, and reports its own errors.
+		fn();
+		flush();
 	});
 }
 
